@@ -9,7 +9,7 @@ package pcre2lite
 
 /*
 #cgo CFLAGS: -I${SRCDIR} -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_CONFIG_H -DPCRE2_STATIC
-#cgo CFLAGS: -std=c99 -O2 -fvisibility=hidden
+#cgo CFLAGS: -std=c99 -O3 -fvisibility=hidden
 #include <stdlib.h>
 #include "wrapper.h"
 */
@@ -226,7 +226,12 @@ func (o CompileOptions) cmask() C.uint32_t {
 // Match reports whether input contains any match. It performs no allocation in
 // the common path (boolean fast path).
 func (r *Regexp) Match(input []byte) (bool, error) {
-	rc, err := r.runMatch(input, 0, 0, nil)
+	return r.MatchOpts(input, 0)
+}
+
+// MatchOpts is Match with explicit per-call match options (zero allocation).
+func (r *Regexp) MatchOpts(input []byte, opts MatchOption) (bool, error) {
+	rc, err := r.runMatch(input, 0, opts, nil)
 	if err != nil {
 		return false, err
 	}

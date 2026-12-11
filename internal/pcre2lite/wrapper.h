@@ -93,6 +93,7 @@ enum {
     P2L_MOPT_NOTEMPTY         = 1u << 3, /* PCRE2_NOTEMPTY */
     P2L_MOPT_NOTEMPTY_ATSTART = 1u << 4, /* PCRE2_NOTEMPTY_ATSTART */
     P2L_MOPT_ENDANCHORED      = 1u << 5, /* PCRE2_ENDANCHORED */
+    P2L_MOPT_NO_UTF_CHECK     = 1u << 6, /* PCRE2_NO_UTF_CHECK (caller verified UTF-8 + char boundary) */
 };
 
 /* Negative result codes from p2l_match. P2L_RC_NOMATCH is returned as 0. */

@@ -278,6 +278,7 @@ func TestMatchOptionParity(t *testing.T) {
 		{MatchNotEmpty, uint32(cP2LMOptNotEmpty())},
 		{MatchNotEmptyAtStart, uint32(cP2LMOptNotEmptyAtStart())},
 		{MatchEndAnchored, uint32(cP2LMOptEndAnchored())},
+		{MatchNoUTFCheck, uint32(cP2LMOptNoUTFCheck())},
 	}
 	for i, c := range cases {
 		if uint32(c.got) != c.want {
