@@ -189,7 +189,11 @@ func (ms *matchState) armIter(re *Regexp, fromByte int) {
 // matches.
 func (ms *matchState) iterServe(re *Regexp) (*Match, error) {
 	if ms.iter == nil {
-		ms.iter = re.re.NewIter(ms.subject, ms.iterNext, 0)
+		var opts lib.MatchOption
+		if ms.iterNext == len(ms.subject) || (ms.subject[ms.iterNext]&0xC0) != 0x80 {
+			opts = lib.MatchNoUTFCheck
+		}
+		ms.iter = re.re.NewIter(ms.subject, ms.iterNext, opts)
 	}
 	lm := ms.iter.Next()
 	if err := ms.iter.Err(); err != nil {

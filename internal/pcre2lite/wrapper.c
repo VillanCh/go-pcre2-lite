@@ -90,7 +90,7 @@ static uint32_t translate_compile_options(uint32_t options) {
     return out;
 }
 
-static uint32_t translate_match_options(uint32_t options) {
+static uint32_t translate_match_options(uint32_t options, int utf) {
     uint32_t out = 0;
     if (options & P2L_MOPT_ANCHORED)         out |= PCRE2_ANCHORED;
     if (options & P2L_MOPT_NOTBOL)           out |= PCRE2_NOTBOL;
@@ -98,6 +98,7 @@ static uint32_t translate_match_options(uint32_t options) {
     if (options & P2L_MOPT_NOTEMPTY)         out |= PCRE2_NOTEMPTY;
     if (options & P2L_MOPT_NOTEMPTY_ATSTART) out |= PCRE2_NOTEMPTY_ATSTART;
     if (options & P2L_MOPT_ENDANCHORED)      out |= PCRE2_ENDANCHORED;
+    if ((options & P2L_MOPT_NO_UTF_CHECK) && utf) out |= PCRE2_NO_UTF_CHECK;
     return out;
 }
 
@@ -331,7 +332,7 @@ static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
     }
 
     int rc = pcre2_match(regex->code, (PCRE2_SPTR)subj, subject_len,
-                         start_offset, translate_match_options(options),
+                         start_offset, translate_match_options(options, regex->utf),
                          md, mcontext);
 
     int result;
@@ -438,18 +439,13 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
     const size_t stride = (size_t)regex->capture_count + 1;
     size_t count = 0;
     PCRE2_SIZE pos = start_offset;
+    const int utf = regex->utf;
+    int validated = (in_options & P2L_MOPT_NO_UTF_CHECK) != 0;
     /* mopts is kept in native PCRE2 option space. The first attempt uses the
        caller's translated options; later attempts use the resume options that
        pcre2_next_match() computes (0 or PCRE2_NOTEMPTY_ATSTART). */
-    uint32_t mopts = translate_match_options(in_options);
+    uint32_t mopts = translate_match_options(in_options & ~(uint32_t)P2L_MOPT_NO_UTF_CHECK, utf);
     int rc_more = 0; /* 0 = exhausted, 1 = buffer full (resume) */
-
-    /* In UTF mode PCRE2 validates the whole subject on every pcre2_match call
-       unless PCRE2_NO_UTF_CHECK is set. Validating once per call and skipping the
-       check on subsequent iterations turns an O(n*matches) cost into O(n),
-       which is the dominant win for many small matches over a large subject. */
-    const int utf = regex->utf;
-    int validated = 0;
 
     for (;;) {
         if (count >= max_matches || (count + 1) * stride > span_capacity) {

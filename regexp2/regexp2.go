@@ -268,7 +268,134 @@ func (re *Regexp) MatchString(s string) (bool, error) {
 		m, err := re.FindStringMatch(s)
 		return m != nil, err
 	}
-	return re.re.Match(subjectBytes(s))
+	return re.re.MatchOpts(subjectBytes(s), lib.MatchNoUTFCheck)
+}
+
+// MatchBytes reports whether b matches the regular expression without copying b
+// when b is valid UTF-8 (zero heap allocations in the common path). Invalid
+// UTF-8 byte sequences are normalized to U+FFFD identically to MatchString.
+func (re *Regexp) MatchBytes(b []byte) (bool, error) {
+	if len(re.lookbehinds) > 0 {
+		m, err := re.FindStringMatch(string(b))
+		return m != nil, err
+	}
+	return re.re.MatchOpts(subjectBytesSlice(b), lib.MatchNoUTFCheck)
+}
+
+// FindAllByteIndex returns up to n (n < 0 means all) successive non-overlapping
+// [start, end) byte-offset matches in b, following regexp2's exact match and
+// empty-match advancement semantics without rune-slice conversions on valid UTF-8.
+func (re *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
+	if n == 0 {
+		return nil, nil
+	}
+	if len(re.lookbehinds) == 0 && utf8.Valid(b) {
+		var (
+			out        [][2]int
+			startByte  int
+			prevEmpty  bool
+			iter       *lib.Iter
+			iterActive bool
+			iterNext   int
+		)
+		for n < 0 || len(out) < n {
+			if !prevEmpty && iterActive && startByte == iterNext {
+				if iter == nil {
+					var iopts lib.MatchOption
+					if iterNext == len(b) || (b[iterNext]&0xC0) != 0x80 {
+						iopts = lib.MatchNoUTFCheck
+					}
+					iter = re.re.NewIter(b, iterNext, iopts)
+				}
+				lm := iter.Next()
+				if err := iter.Err(); err != nil {
+					return out, err
+				}
+				if lm == nil {
+					break
+				}
+				g0 := lm.Groups[0]
+				out = append(out, [2]int{g0.Start, g0.End})
+				startByte = g0.End
+				if g0.End > g0.Start {
+					iterNext = g0.End
+					prevEmpty = false
+				} else {
+					iterActive = false
+					prevEmpty = true
+				}
+				continue
+			}
+			iterActive = false
+			if prevEmpty {
+				if startByte >= len(b) {
+					break
+				}
+				startByte++
+				if re.re.UTF() {
+					for startByte < len(b) && (b[startByte]&0xC0) == 0x80 {
+						startByte++
+					}
+				}
+			}
+			if startByte > len(b) {
+				break
+			}
+			var fopts lib.MatchOption
+			if startByte == len(b) || (b[startByte]&0xC0) != 0x80 {
+				fopts = lib.MatchNoUTFCheck
+			}
+			lm, err := re.re.FindFrom(b, startByte, fopts)
+			if err != nil {
+				return out, err
+			}
+			if lm == nil {
+				break
+			}
+			g0 := lm.Groups[0]
+			out = append(out, [2]int{g0.Start, g0.End})
+			startByte = g0.End
+			prevEmpty = g0.End == g0.Start
+			if !prevEmpty && (n < 0 || len(out) < n) {
+				iter = nil
+				iterActive = true
+				iterNext = g0.End
+			}
+		}
+		return out, nil
+	}
+
+	s := string(b)
+	m, err := re.FindStringMatch(s)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	offsets := make([]int, 0, len(s)+1)
+	for bi := range s {
+		offsets = append(offsets, bi)
+	}
+	offsets = append(offsets, len(s))
+	toByte := func(i int) int {
+		if i < 0 {
+			return -1
+		}
+		if i >= len(offsets) {
+			return len(s)
+		}
+		return offsets[i]
+	}
+	var out [][2]int
+	for m != nil && (n < 0 || len(out) < n) {
+		out = append(out, [2]int{toByte(m.Index), toByte(m.Index + m.Length)})
+		if n > 0 && len(out) >= n {
+			break
+		}
+		m, err = re.FindNextMatch(m)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
 }
 
 // MatchRunes returns true if the runes match the regex.
@@ -280,7 +407,7 @@ func (re *Regexp) MatchRunes(r []rune) (bool, error) {
 		m, err := re.FindRunesMatch(r)
 		return m != nil, err
 	}
-	return re.re.Match([]byte(string(r)))
+	return re.re.MatchOpts([]byte(string(r)), lib.MatchNoUTFCheck)
 }
 
 // FindStringMatch searches the input string for a Regexp match.
@@ -396,7 +523,11 @@ func (re *Regexp) findCore(ms *matchState, startByte int, prevEmpty bool) (*Matc
 	if len(re.lookbehinds) > 0 {
 		lm, err = re.findWithECMAScriptLookbehinds(ms.subject, startByte)
 	} else {
-		lm, err = re.re.Find(ms.subject, startByte)
+		var opts lib.MatchOption
+		if startByte == len(ms.subject) || (ms.subject[startByte]&0xC0) != 0x80 {
+			opts = lib.MatchNoUTFCheck
+		}
+		lm, err = re.re.FindFrom(ms.subject, startByte, opts)
 	}
 	if err != nil {
 		return nil, err
@@ -524,4 +655,22 @@ func subjectBytes(s string) []byte {
 		return stringBytesNoCopy(s)
 	}
 	return []byte(string([]rune(s)))
+}
+
+func subjectBytesSlice(b []byte) []byte {
+	if utf8.Valid(b) {
+		return b
+	}
+	out := make([]byte, 0, len(b)+8)
+	for i := 0; i < len(b); {
+		r, w := utf8.DecodeRune(b[i:])
+		if r == utf8.RuneError && w == 1 {
+			out = append(out, "\ufffd"...)
+			i++
+		} else {
+			out = append(out, b[i:i+w]...)
+			i += w
+		}
+	}
+	return out
 }

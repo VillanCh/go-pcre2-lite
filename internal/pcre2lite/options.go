@@ -86,4 +86,5 @@ const (
 	MatchNotEmpty        MatchOption = 1 << 3
 	MatchNotEmptyAtStart MatchOption = 1 << 4
 	MatchEndAnchored     MatchOption = 1 << 5
+	MatchNoUTFCheck      MatchOption = 1 << 6
 )
