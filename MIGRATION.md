@@ -15,50 +15,72 @@ The exported API (types, methods, `RegexOptions` constants, rune-based
 `Index`/`Length`) mirrors `regexp2`. Match positions are reported as **rune
 indices**, exactly like `regexp2`, even though the engine runs on UTF-8 bytes.
 
-`CGO_ENABLED=1` is required: the engine is a trimmed PCRE2 8-bit interpreter
-compiled from vendored C source, with JIT permanently disabled.
+## Choosing a backend in v0.2.0
 
-## What is verified identical
+Both modes run the same embedded PCRE2 10.47 interpreter with PCRE2 JIT
+disabled. `CGO_ENABLED=1` selects the native C build. `CGO_ENABLED=0`
+selects the in-process WebAssembly build via the pure Go wazero runtime.
+The latter requires no external toolchain, shared library or subprocess.
+Read `regexp2.Backend` or `pcre2lite.Backend` for `"cgo"` or `"wasm"`.
+The Go module now requires Go 1.22.0 or newer and pins wazero v1.9.0.
+Only the portable backend imports it.
 
-These are covered by self-contained golden and corpus test suites in this repo:
+Lookaround, backreferences, Unicode properties, match limits, byte mode and
+UTF mode use the same PCRE2 flags on both builds. The portable runtime pays
+a one-time initialization cost and copies each input into linear memory. A
+single guest has a 2 GiB limit including its engine, code and scratch.
+Oversized allocations can return `ErrNoMemory`. The native path is recommended
+for sustained CPU-bound matching. Both accept the same public APIs.
 
-- Migration-facing iteration, capture, rune-offset, replacement, escaping,
-  named-group, and start-offset behavior is pinned by dependency-free golden
-  tests.
-- Behaviour against **PCRE2 10.47's own official regression corpora**
-  (`testoutput2` for features/boundaries, `testoutput4` for UTF/Unicode
-  properties): match results agree on **929/931** 8-bit cases and **1502/1504**
-  UTF cases; compile accept/reject agrees on **1258/1258** accepted and
-  **385/388** rejected patterns. This pins the engine to upstream ground truth,
-  not just to `dlclark`. (The few misses are boundary cases the lightweight
-  corpus parser approximates, not engine bugs.)
+## Upgrading existing callers
+
+- Reuse one compiled expression. After a successful `SetMatchLimits` or
+  `UnmarshalText`, old results and `FindNextMatch` keep their original program.
+  `Close` is optional and idempotent. Finish all scans before closing.
+- For independent subjects, `MatchBatch(dst, inputs)` accepts scattered slices.
+  `MatchRecords(dst, data, ends)` uses exclusive cumulative record ends and
+  reports `ErrBadOffset` at the first decreasing or out-of-range boundary.
+  Both methods return the completed prefix on error. Check the error before
+  treating the result as a complete batch. Reuse the caller-owned result
+  buffer after consuming it.
+- For a single subject, `FindAllByteIndexInto(dst, input, n)` lets the caller
+  reuse result capacity. The byte-index methods preserve successful results
+  before an error. This also applies to low-level `FindAll` and `NewIter`.
+  Limits prevent prefetch beyond the requested count.
+- For `(?J)` duplicate names, metadata identifies the first slot, while
+  `GroupByName` and named replacement tokens select the first participating
+  capture, including an empty capture.
+- The ECMAScript bridge stages captures outside the read-only PCRE2 callout
+  vector. The PCRE2 10.47 interpreter hook commits successful updates to
+  the active frame so branch rollback restores captures normally.
+
+## Verified behavior
+
+- Both builds run the same API golden tests and PCRE2 10.47 corpus assertions.
+  First-match presence and group zero agree on 931 byte cases and 1,504 UTF
+  cases. Of 1,258 expected accepts and 388 expected rejects, all accepts
+  and 387 rejects agree. Pattern 19293 in `testoutput2` compiles because
+  this library raises the lookbehind limit to 65,535. Unsupported corpus
+  modifiers and non-comparable subjects are counted separately.
 - Capture groups, named groups, lookahead/lookbehind, backreferences, anchors,
   alternation, greedy/lazy quantifiers, multiline, case-insensitive, Unicode
   `\w`/`\d`/`\p{...}` classes.
 - `Replace`, `ReplaceFunc`, `Escape`, `Unescape`, `FindStringMatch`,
   `FindNextMatch`, `FindStringMatchStartingAt`, `GroupByName`, `GroupByNumber`.
-- Access **by name** (`GroupByName`) always returns identical content.
+
 
 ## Documented differences
 
 These are intentional and stem from the .NET-vs-PCRE engine difference. Each has
 a dedicated test that documents the behaviour.
 
-### 1. ReDoS is bounded by default (safety improvement)
+### 1. Execution budgets
 
-`dlclark/regexp2` defaults to `MatchTimeout = NoTimeout` ("forever"); a
-catastrophic pattern/input pair can hang indefinitely until you set a timeout.
-
-This library is bounded by the PCRE2 **match limit** (default 10,000,000 steps,
-~120 ms worst case) and **depth limit**, after which the match returns
-`ErrMatchLimit` / `ErrDepthLimit` instead of hanging. PCRE2 10.x uses heap-based
-matching, so deep patterns do not overflow the C stack.
-
-- `MatchTimeout` is accepted for API compatibility but does **not** enforce a
-  wall-clock abort.
-- Use `(*Regexp).SetMatchLimits(matchLimit, depthLimit uint32)` (an extension)
-  to tighten or relax the budget. A tight limit (e.g. 50,000) turns a runaway
-  pattern into a sub-millisecond `ErrMatchLimit`.
+PCRE2 applies a match limit and a depth limit per matching attempt. The
+library reports `ErrMatchLimit` and `ErrDepthLimit`. These limits do not
+provide a wall-clock guarantee across a subject or a batch. The adapter
+accepts `MatchTimeout` for compatibility and uses `SetMatchLimits` to
+configure the actual engine.
 
 ```go
 re := regexp2.MustCompile(userPattern, 0)
@@ -141,7 +163,7 @@ This engine is also a practical target for porting JavaScript/Node regexes.
 Goja integration runs the full `test262` suite. What ports cleanly and what does
 not:
 
-**Ports identically to JS:**
+**Covered JavaScript cases**
 
 - Fixed-length lookbehind with captures: `(?<=(\w(\w)))def`, `(?<=(bc)|(cd)).`.
 - ECMAScript lookbehind, including unbounded quantifiers, right-to-left
@@ -177,31 +199,13 @@ quantified capture direction, and forward references inside lookbehind are now
 handled by the `ECMAScript` compatibility executor. Raw PCRE2/non-ECMAScript
 mode still follows native PCRE2 semantics.
 
-**ReDoS / security:** every real-world JS evil regex (moment.js
-CVE-2022-31129, the Cloudflare-2019 rule, CWE-1333, the classic catastrophic
-email matcher, UAParser.js CVE-2020-7733) **terminates** under the default
-limits — the engine never hangs. For genuinely *exponential* patterns a tight
-`SetMatchLimits` collapses the attack into a sub-millisecond `ErrMatchLimit`.
-Note that `match_limit` bounds *exponential* backtracking but **not** a
-*quadratic* scan (moment's hotspot is O(n^2)); for polynomial patterns the only
-effective defense is capping input length.
-
 ## Performance
 
-Historical migration baseline measured on Apple M-series before removing the
-comparison dependency; `p2` is this compatibility layer. Current benchmarks
-are self-contained.
-
-| Scenario              | dlclark            | pcre2-lite       | Speedup | Alloc |
-|-----------------------|--------------------|------------------|---------|-------|
-| Boolean match (short) | 6472 ns, 224 B     | 676 ns, 0 B      | 9.6x    | 0     |
-| 100 KB single match   | 26 ms, 418 KB      | 2.84 ms, 0 B     | 9.3x    | 0     |
-| Backreference         | 396 ns, 144 B      | 186 ns, 0 B      | 2.1x    | 0     |
-| Backtracking-heavy    | 20 ms, 131 KB      | 10.9 ms, 0 B     | 1.8x    | 0     |
-| ReDoS (default limit) | hangs w/o timeout  | 120 ms (bounded) | --      | 0     |
-| ReDoS (limit 50k)     | --                 | 0.6 ms           | --      | 0     |
-
-Boolean matching is allocation-free on the hot path.
+On an Apple M1 Ultra with Go 1.22.12 and one CPU, the median of five 300 ms
+runs for 1,024 already-framed short records (one match in 16) was 45.66
+million records/s native and 18.86 million records/s portable. A 30,000-result
+UTF `FindAll` took 1.82 ms native and 4.18 ms portable. See the
+[benchmark commands and workloads](README.md#measurements) for details.
 
 ## How compatibility is verified
 
@@ -220,6 +224,6 @@ Boolean matching is allocation-free on the hot path.
   `pcre2_next_match` `\K`/empty-match iteration, UCD 16 properties, group-name
   128-char limit boundary, and the named-group hash-lookup guard). Every case is
   asserted against the authoritative `pcre2test` golden output for that release.
-- `stress_test.go`        — 20k+ random adversarial patterns, all bounded.
+- `stress_test.go`        — 30,000 generated valid patterns and 200 invalid patterns.
 - `benchmark_test.go`     — self-contained compatibility, low-level PCRE2,
   standard-library, ECMAScript lookbehind, and match-limit benchmarks.
