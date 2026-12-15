@@ -17,6 +17,8 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -64,12 +66,20 @@ type Regexp struct {
 	// finite value here does not abort a running match. See SetMatchLimits.
 	MatchTimeout time.Duration
 
-	pattern        string
-	backendPattern string
-	ecmaPattern    string
-	options        RegexOptions
-	re             *lib.Regexp
-	lookbehinds    []*ecmaLookbehindPlan
+	mu      sync.Mutex // serialize updates, never held across a match or evaluator
+	current atomic.Pointer[program]
+	closed  bool
+}
+
+// A match keeps its original program alive, including the lookbehind plans
+// and name tables used by lazy group access and subsequent iterator fills.
+// Retired programs release their low-level regexps via their finalizers.
+type program struct {
+	pattern                string
+	matchLimit, depthLimit uint32
+	options                RegexOptions
+	re                     *lib.Regexp
+	lookbehinds            []*ecmaLookbehindPlan
 	// ECMAScript permits IdentifierName capture names (including $, Unicode,
 	// and escaped code points), while PCRE2 restricts names to ASCII word
 	// characters. These maps preserve the public names after rewriting them to
@@ -80,7 +90,18 @@ type Regexp struct {
 
 // Compile parses a regular expression and returns a Regexp.
 func Compile(expr string, opt RegexOptions) (*Regexp, error) {
+	p, err := compileProgram(expr, opt, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	r := &Regexp{MatchTimeout: DefaultMatchTimeout}
+	r.current.Store(p)
+	return r, nil
+}
+
+func compileProgram(expr string, opt RegexOptions, matchLimit, depthLimit uint32) (*program, error) {
 	co := optionsToCompile(opt)
+	co.MatchLimit, co.DepthLimit = matchLimit, depthLimit
 	backendExpr := expr
 	var ecmaNames map[int]string
 	if opt&ECMAScript != 0 {
@@ -96,7 +117,6 @@ func Compile(expr string, opt RegexOptions) (*Regexp, error) {
 		}
 		backendExpr, _ = rewriteECMAScriptPattern(backendExpr, opt&Singleline != 0, opt&Unicode != 0)
 	}
-	ecmaPattern := backendExpr
 	var lookbehinds []*ecmaLookbehindPlan
 	if opt&ECMAScript != 0 {
 		var err error
@@ -105,20 +125,25 @@ func Compile(expr string, opt RegexOptions) (*Regexp, error) {
 			return nil, err
 		}
 	}
+	if opt&ECMAScript != 0 {
+		backendExpr = ecmaAnchors(backendExpr, co.Multiline)
+	}
 	re, err := compileWithCompat(backendExpr, co)
 	if err != nil {
 		closeECMAScriptLookbehinds(lookbehinds)
 		return nil, err
 	}
-	groupNumbers := make(map[string]int, len(ecmaNames))
+	var groupNumbers map[string]int
+	if len(ecmaNames) > 0 {
+		groupNumbers = make(map[string]int, len(ecmaNames))
+	}
 	for number, name := range ecmaNames {
 		groupNumbers[name] = number
 	}
-	return &Regexp{
-		MatchTimeout:     DefaultMatchTimeout,
+	return &program{
 		pattern:          expr,
-		backendPattern:   backendExpr,
-		ecmaPattern:      ecmaPattern,
+		matchLimit:       matchLimit,
+		depthLimit:       depthLimit,
 		options:          opt,
 		re:               re,
 		lookbehinds:      lookbehinds,
@@ -187,38 +212,41 @@ func optionsToCompile(opt RegexOptions) lib.CompileOptions {
 	return co
 }
 
-// SetMatchLimits recompiles the backend limits for catastrophic-backtracking
-// protection. matchLimit and depthLimit of 0 keep the build defaults. This is
-// an extension beyond the regexp2 API.
+// SetMatchLimits publishes limits for new scans. Zero selects the library
+// default. Existing matches and scans keep their original compiled program.
 func (re *Regexp) SetMatchLimits(matchLimit, depthLimit uint32) error {
-	co := optionsToCompile(re.options)
-	co.MatchLimit = matchLimit
-	co.DepthLimit = depthLimit
-	backendPattern := re.backendPattern
-	var lookbehinds []*ecmaLookbehindPlan
-	var err error
-	if len(re.lookbehinds) > 0 {
-		backendPattern, lookbehinds, err = compileECMAScriptLookbehinds(re.ecmaPattern, co)
-		if err != nil {
-			return err
-		}
+	re.mu.Lock()
+	defer re.mu.Unlock()
+	old := re.current.Load()
+	if re.closed || old == nil {
+		return lib.ErrClosed
 	}
-	newRe, err := compileWithCompat(backendPattern, co)
+	if old.matchLimit == matchLimit && old.depthLimit == depthLimit {
+		return nil
+	}
+	next, err := compileProgram(old.pattern, old.options, matchLimit, depthLimit)
 	if err != nil {
-		closeECMAScriptLookbehinds(lookbehinds)
 		return err
 	}
-	old := re.re
-	oldLookbehinds := re.lookbehinds
-	re.re = newRe
-	re.backendPattern = backendPattern
-	if lookbehinds != nil {
-		re.lookbehinds = lookbehinds
+	re.current.Store(next)
+	return nil
+}
+
+// Close releases the current program and its lookbehind subexpressions.
+// It is safe to call repeatedly. Finish existing scans before calling Close.
+// Programs retired by an earlier update remain valid for their old matches
+// and are reclaimed automatically once those matches are unreachable.
+func (re *Regexp) Close() error {
+	re.mu.Lock()
+	defer re.mu.Unlock()
+	if re.closed {
+		return nil
 	}
-	if old != nil {
-		old.Close()
+	re.closed = true
+	if p := re.current.Load(); p != nil {
+		p.re.Close()
+		closeECMAScriptLookbehinds(p.lookbehinds)
 	}
-	closeECMAScriptLookbehinds(oldLookbehinds)
 	return nil
 }
 
@@ -241,7 +269,10 @@ func StopTimeoutClock() {}
 
 // String returns the source text used to compile the regular expression.
 func (re *Regexp) String() string {
-	return re.pattern
+	if p := re.current.Load(); p != nil {
+		return p.pattern
+	}
+	return ""
 }
 
 func quote(s string) string {
@@ -254,16 +285,19 @@ func quote(s string) string {
 // RightToLeft reports whether the RightToLeft option was set. Note: this
 // backend scans left-to-right; see MIGRATION.md.
 func (re *Regexp) RightToLeft() bool {
-	return re.options&RightToLeft != 0
+	p := re.current.Load()
+	return p != nil && p.options&RightToLeft != 0
 }
 
 // Debug reports whether the Debug option was set.
 func (re *Regexp) Debug() bool {
-	return re.options&Debug != 0
+	p := re.current.Load()
+	return p != nil && p.options&Debug != 0
 }
 
 // MatchString returns true if the string matches the regex.
-func (re *Regexp) MatchString(s string) (bool, error) {
+func (r *Regexp) MatchString(s string) (bool, error) {
+	re := r.current.Load()
 	if len(re.lookbehinds) > 0 {
 		m, err := re.FindStringMatch(s)
 		return m != nil, err
@@ -271,10 +305,11 @@ func (re *Regexp) MatchString(s string) (bool, error) {
 	return re.re.MatchOpts(subjectBytes(s), lib.MatchNoUTFCheck)
 }
 
-// MatchBytes reports whether b matches the regular expression without copying b
+// MatchBytes reports whether b matches the regular expression without a Go heap copy
 // when b is valid UTF-8 (zero heap allocations in the common path). Invalid
 // UTF-8 byte sequences are normalized to U+FFFD identically to MatchString.
-func (re *Regexp) MatchBytes(b []byte) (bool, error) {
+func (r *Regexp) MatchBytes(b []byte) (bool, error) {
+	re := r.current.Load()
 	if len(re.lookbehinds) > 0 {
 		m, err := re.FindStringMatch(string(b))
 		return m != nil, err
@@ -285,112 +320,49 @@ func (re *Regexp) MatchBytes(b []byte) (bool, error) {
 // FindAllByteIndex returns up to n (n < 0 means all) successive non-overlapping
 // [start, end) byte-offset matches in b, following regexp2's exact match and
 // empty-match advancement semantics without rune-slice conversions on valid UTF-8.
-func (re *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
+func (r *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
+	re := r.current.Load()
 	if n == 0 {
 		return nil, nil
 	}
-	if len(re.lookbehinds) == 0 && utf8.Valid(b) {
-		var (
-			out        [][2]int
-			startByte  int
-			prevEmpty  bool
-			iter       *lib.Iter
-			iterActive bool
-			iterNext   int
-		)
-		for n < 0 || len(out) < n {
-			if !prevEmpty && iterActive && startByte == iterNext {
-				if iter == nil {
-					var iopts lib.MatchOption
-					if iterNext == len(b) || (b[iterNext]&0xC0) != 0x80 {
-						iopts = lib.MatchNoUTFCheck
-					}
-					iter = re.re.NewIter(b, iterNext, iopts)
-				}
-				lm := iter.Next()
-				if err := iter.Err(); err != nil {
-					return out, err
-				}
-				if lm == nil {
-					break
-				}
-				g0 := lm.Groups[0]
-				out = append(out, [2]int{g0.Start, g0.End})
-				startByte = g0.End
-				if g0.End > g0.Start {
-					iterNext = g0.End
-					prevEmpty = false
-				} else {
-					iterActive = false
-					prevEmpty = true
-				}
-				continue
-			}
-			iterActive = false
-			if prevEmpty {
-				if startByte >= len(b) {
-					break
-				}
-				startByte++
-				if re.re.UTF() {
-					for startByte < len(b) && (b[startByte]&0xC0) == 0x80 {
-						startByte++
-					}
-				}
-			}
-			if startByte > len(b) {
-				break
-			}
-			var fopts lib.MatchOption
-			if startByte == len(b) || (b[startByte]&0xC0) != 0x80 {
-				fopts = lib.MatchNoUTFCheck
-			}
-			lm, err := re.re.FindFrom(b, startByte, fopts)
-			if err != nil {
-				return out, err
-			}
-			if lm == nil {
-				break
-			}
-			g0 := lm.Groups[0]
-			out = append(out, [2]int{g0.Start, g0.End})
-			startByte = g0.End
-			prevEmpty = g0.End == g0.Start
-			if !prevEmpty && (n < 0 || len(out) < n) {
-				iter = nil
-				iterActive = true
-				iterNext = g0.End
-			}
-		}
-		return out, nil
+	valid := utf8.Valid(b)
+	if valid && len(re.lookbehinds) == 0 {
+		return lib.ValidUTFIndices(re.re, b, n)
 	}
 
-	s := string(b)
-	m, err := re.FindStringMatch(s)
+	// A callout still needs full captures. Keep the original byte offsets
+	// unless normalization replaced malformed sequences with U+FFFD.
+	ms := &matchState{subject: b}
+	if !valid {
+		ms.subject = subjectBytesSlice(b)
+	}
+	m, err := re.findCore(ms, 0, false, n)
 	if err != nil || m == nil {
 		return nil, err
 	}
-	offsets := make([]int, 0, len(s)+1)
-	for bi := range s {
-		offsets = append(offsets, bi)
-	}
-	offsets = append(offsets, len(s))
-	toByte := func(i int) int {
-		if i < 0 {
-			return -1
+	defer ms.closeDynamic()
+	var offsets []int
+	if !valid {
+		offsets = make([]int, 0, len(ms.text)+1)
+		for i := 0; i < len(b); {
+			offsets = append(offsets, i)
+			_, width := utf8.DecodeRune(b[i:])
+			i += width
 		}
-		if i >= len(offsets) {
-			return len(s)
-		}
-		return offsets[i]
+		offsets = append(offsets, len(b))
 	}
 	var out [][2]int
-	for m != nil && (n < 0 || len(out) < n) {
-		out = append(out, [2]int{toByte(m.Index), toByte(m.Index + m.Length)})
+	for m != nil {
+		span := m.lm.Groups[0]
+		if valid {
+			out = append(out, [2]int{span.Start, span.End})
+		} else {
+			out = append(out, [2]int{offsets[m.Index], offsets[m.Index+m.Length]})
+		}
 		if n > 0 && len(out) >= n {
 			break
 		}
-		m, err = re.FindNextMatch(m)
+		m, err = nextMatch(m, n-len(out))
 		if err != nil {
 			return out, err
 		}
@@ -399,7 +371,8 @@ func (re *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
 }
 
 // MatchRunes returns true if the runes match the regex.
-func (re *Regexp) MatchRunes(r []rune) (bool, error) {
+func (rx *Regexp) MatchRunes(r []rune) (bool, error) {
+	re := rx.current.Load()
 	if containsUnsupportedRune(r) {
 		return false, ErrUnsupportedRune
 	}
@@ -412,45 +385,58 @@ func (re *Regexp) MatchRunes(r []rune) (bool, error) {
 
 // FindStringMatch searches the input string for a Regexp match.
 func (re *Regexp) FindStringMatch(s string) (*Match, error) {
-	ms := newMatchStateString(re, s)
-	return re.findCore(ms, 0, false)
+	return re.current.Load().FindStringMatch(s)
+}
+
+func (re *program) FindStringMatch(s string) (*Match, error) {
+	ms := newMatchStateString(s)
+	return re.findCore(ms, 0, false, -1)
 }
 
 // FindRunesMatch searches the input rune slice for a Regexp match.
 func (re *Regexp) FindRunesMatch(r []rune) (*Match, error) {
+	return re.current.Load().FindRunesMatch(r)
+}
+
+func (re *program) FindRunesMatch(r []rune) (*Match, error) {
 	if containsUnsupportedRune(r) {
 		return nil, ErrUnsupportedRune
 	}
-	ms := newMatchStateRunes(re, r)
-	return re.findCore(ms, 0, false)
+	ms := newMatchStateRunes(r)
+	return re.findCore(ms, 0, false, -1)
 }
 
 // FindStringMatchStartingAt searches starting at the byte index startAt, which
 // must align to the start of a rune (matching regexp2 semantics).
 func (re *Regexp) FindStringMatchStartingAt(s string, startAt int) (*Match, error) {
+	return re.current.Load().FindStringMatchStartingAt(s, startAt)
+}
+
+func (re *program) FindStringMatchStartingAt(s string, startAt int) (*Match, error) {
 	if startAt > len(s) {
 		return nil, errors.New("startAt must be less than the length of the input string")
 	}
-	ms := newMatchStateString(re, s)
+	ms := newMatchStateString(s)
 	if startAt < 0 {
-		if re.RightToLeft() {
-			return re.findCore(ms, len(ms.subject), false)
+		if re.options&RightToLeft != 0 {
+			return re.findCore(ms, len(ms.subject), false, -1)
 		}
-		return re.findCore(ms, 0, false)
+		return re.findCore(ms, 0, false, -1)
 	}
 	byteStart, ok := ms.alignByteStart(s, startAt)
 	if !ok {
 		return nil, errors.New("startAt must align to the start of a valid rune in the input string")
 	}
-	return re.findCore(ms, byteStart, false)
+	return re.findCore(ms, byteStart, false, -1)
 }
 
 // FindRunesMatchStartingAt searches the rune slice starting at rune index startAt.
-func (re *Regexp) FindRunesMatchStartingAt(r []rune, startAt int) (*Match, error) {
+func (rx *Regexp) FindRunesMatchStartingAt(r []rune, startAt int) (*Match, error) {
+	re := rx.current.Load()
 	if containsUnsupportedRune(r) {
 		return nil, ErrUnsupportedRune
 	}
-	ms := newMatchStateRunes(re, r)
+	ms := newMatchStateRunes(r)
 	if startAt < 0 {
 		startAt = 0
 	}
@@ -461,7 +447,7 @@ func (re *Regexp) FindRunesMatchStartingAt(r []rune, startAt int) (*Match, error
 	if !ms.ascii {
 		byteStart = ms.runeStarts[startAt]
 	}
-	return re.findCore(ms, byteStart, false)
+	return re.findCore(ms, byteStart, false, -1)
 }
 
 func containsUnsupportedRune(runes []rune) bool {
@@ -475,6 +461,10 @@ func containsUnsupportedRune(runes []rune) bool {
 
 // FindNextMatch returns the next match in the same input as the match parameter.
 func (re *Regexp) FindNextMatch(m *Match) (*Match, error) {
+	return nextMatch(m, -1)
+}
+
+func nextMatch(m *Match, limit int) (*Match, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -486,7 +476,7 @@ func (re *Regexp) FindNextMatch(m *Match) (*Match, error) {
 			return nil, nil
 		}
 	}
-	return re.findCore(ms, startByte, prevEmpty)
+	return m.regex.findCore(ms, startByte, prevEmpty, limit)
 }
 
 // findCore runs one match against ms.subject at byte offset startByte. When
@@ -498,9 +488,9 @@ func (re *Regexp) FindNextMatch(m *Match) (*Match, error) {
 // empty previous match, a jump from FindStringMatchStartingAt, or iteration
 // over an old Match -- falls back to a single Find and re-arms the iterator, so
 // behaviour is identical to the unbatched path while the hot loop stays fast.
-func (re *Regexp) findCore(ms *matchState, startByte int, prevEmpty bool) (*Match, error) {
+func (re *program) findCore(ms *matchState, startByte int, prevEmpty bool, limit int) (*Match, error) {
 	if len(re.lookbehinds) == 0 && !prevEmpty && ms.iterActive && startByte == ms.iterNext {
-		return ms.iterServe(re)
+		return ms.iterServe(re, limit)
 	}
 	ms.iterActive = false
 
@@ -521,7 +511,7 @@ func (re *Regexp) findCore(ms *matchState, startByte int, prevEmpty bool) (*Matc
 	var lm *lib.Match
 	var err error
 	if len(re.lookbehinds) > 0 {
-		lm, err = re.findWithECMAScriptLookbehinds(ms.subject, startByte)
+		lm, err = re.findWithECMAScriptLookbehinds(ms, startByte)
 	} else {
 		var opts lib.MatchOption
 		if startByte == len(ms.subject) || (ms.subject[startByte]&0xC0) != 0x80 {
@@ -540,28 +530,33 @@ func (re *Regexp) findCore(ms *matchState, startByte int, prevEmpty bool) (*Matc
 	// match (so the next call is a plain search from the match end).
 	g0 := lm.Groups[0]
 	if len(re.lookbehinds) == 0 && g0.End > g0.Start {
-		ms.armIter(re, g0.End)
+		ms.armIter(g0.End)
 	}
 	return m, nil
 }
 
-func (re *Regexp) findWithECMAScriptLookbehinds(subject []byte, start int) (*lib.Match, error) {
+func (re *program) findWithECMAScriptLookbehinds(ms *matchState, start int) (*lib.Match, error) {
 	var callbackErr error
-	// Reverse once per public search, not once per candidate/backtracking
-	// callout. This keeps the compatibility path linear in subject size before
-	// PCRE2's normal matching cost.
-	reverseSubject := reverseUTF8Bytes(subject)
-	match, err := re.re.FindFromCallout(subject, start, 0, func(block *lib.CalloutBlock) int {
+	if start < len(ms.subject) && !utf8.RuneStart(ms.subject[start]) {
+		return nil, lib.ErrBadUTF
+	}
+	if ms.reverse == nil {
+		ms.reverse = reverseUTF8Bytes(ms.subject)
+	}
+	match, err := re.re.FindFromCallout(ms.subject, start, lib.MatchNoUTFCheck, func(block *lib.CalloutBlock) int {
 		if block.Number < 1 || block.Number > len(re.lookbehinds) {
 			return 1
 		}
-		result, evalErr := re.lookbehinds[block.Number-1].evaluate(block, reverseSubject)
+		result, evalErr := re.lookbehinds[block.Number-1].evaluate(block, ms)
 		if evalErr != nil && callbackErr == nil {
 			callbackErr = evalErr
 			return 1
 		}
 		return result
 	})
+	if err != nil || callbackErr != nil || match == nil {
+		ms.closeDynamic()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -581,7 +576,8 @@ func closeECMAScriptLookbehinds(plans []*ecmaLookbehindPlan) {
 
 // GetGroupNames returns the set of names used for capture groups, with unnamed
 // groups represented by their decimal number.
-func (re *Regexp) GetGroupNames() []string {
+func (r *Regexp) GetGroupNames() []string {
+	re := r.current.Load()
 	n := re.re.CaptureCount()
 	out := make([]string, n)
 	for i := 0; i < n; i++ {
@@ -591,7 +587,8 @@ func (re *Regexp) GetGroupNames() []string {
 }
 
 // GetGroupNumbers returns the group numbers 0..n-1.
-func (re *Regexp) GetGroupNumbers() []int {
+func (r *Regexp) GetGroupNumbers() []int {
+	re := r.current.Load()
 	n := re.re.CaptureCount()
 	out := make([]int, n)
 	for i := 0; i < n; i++ {
@@ -603,6 +600,10 @@ func (re *Regexp) GetGroupNumbers() []int {
 // GroupNameFromNumber returns the name for a group number, or its decimal
 // representation for an unnamed group, or "" if out of range.
 func (re *Regexp) GroupNameFromNumber(i int) string {
+	return re.current.Load().GroupNameFromNumber(i)
+}
+
+func (re *program) GroupNameFromNumber(i int) string {
 	if name, ok := re.ecmaGroupNames[i]; ok {
 		return name
 	}
@@ -617,6 +618,10 @@ func (re *Regexp) GroupNameFromNumber(i int) string {
 
 // GroupNumberFromName returns the group number for a name, or -1 if unknown.
 func (re *Regexp) GroupNumberFromName(name string) int {
+	return re.current.Load().GroupNumberFromName(name)
+}
+
+func (re *program) GroupNumberFromName(name string) int {
 	if n, ok := re.ecmaGroupNumbers[name]; ok {
 		return n
 	}
@@ -639,11 +644,16 @@ func (re *Regexp) MarshalText() ([]byte, error) {
 
 // UnmarshalText implements encoding.TextUnmarshaler by compiling the value.
 func (re *Regexp) UnmarshalText(text []byte) error {
-	newRE, err := Compile(string(text), DefaultUnmarshalOptions)
+	re.mu.Lock()
+	defer re.mu.Unlock()
+	if re.closed {
+		return lib.ErrClosed
+	}
+	p, err := compileProgram(string(text), DefaultUnmarshalOptions, 0, 0)
 	if err != nil {
 		return err
 	}
-	*re = *newRE
+	re.current.Store(p)
 	return nil
 }
 

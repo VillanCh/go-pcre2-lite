@@ -49,6 +49,13 @@ func compileECMAScriptLookbehinds(expr string, co lib.CompileOptions) (string, [
 	var out strings.Builder
 	out.Grow(len(expr))
 	var plans []*ecmaLookbehindPlan
+	// A later assertion may fail after earlier static programs were compiled.
+	success := false
+	defer func() {
+		if !success {
+			closeECMAScriptLookbehinds(plans)
+		}
+	}()
 	for i := 0; i < len(expr); {
 		switch {
 		case expr[i] == '\\':
@@ -79,7 +86,7 @@ func compileECMAScriptLookbehinds(expr string, co lib.CompileOptions) (string, [
 			plan := &ecmaLookbehindPlan{
 				number:       len(plans) + 1,
 				negative:     expr[i+3] == '!',
-				reverse:      `(?:` + reverse + `)`,
+				reverse:      `(?:` + ecmaAnchors(reverse, co.Multiline) + `)`,
 				external:     external,
 				externalMark: marks,
 				compile:      co,
@@ -110,6 +117,7 @@ func compileECMAScriptLookbehinds(expr string, co lib.CompileOptions) (string, [
 			i++
 		}
 	}
+	success = true
 	if len(plans) > 0 {
 		// A callout is semantically constraining even though it consumes no
 		// characters. PCRE2's auto-possess pass cannot see that constraint and
@@ -205,7 +213,7 @@ func reverseECMAScriptSequence(expr string, base int, captures map[int]ecmaBacke
 					atom = `\k<i` + strconv.Itoa(number) + `>`
 				} else {
 					mark := "(?P2L_EXTERNAL_" + strconv.Itoa(number) + ")"
-					atom = mark
+					atom = "(?:" + mark + ")"
 					externalSet[number] = true
 					marks[number] = mark
 				}
@@ -357,6 +365,9 @@ func skipBackendEscape(expr string, start int) int {
 	if start+1 >= len(expr) {
 		return len(expr)
 	}
+	if expr[start+1] == 'x' && start+4 <= len(expr) && isHexBytes(expr[start+2:start+4]) {
+		return start + 4
+	}
 	if expr[start+1] >= '1' && expr[start+1] <= '9' {
 		i := start + 2
 		for i < len(expr) && expr[i] >= '0' && expr[i] <= '9' {
@@ -404,13 +415,13 @@ func parseECMAScriptQuantifier(expr string, start int) (string, int) {
 	return expr[start:end], end
 }
 
-func (plan *ecmaLookbehindPlan) evaluate(block *lib.CalloutBlock, reverseSubject []byte) (int, error) {
+func (plan *ecmaLookbehindPlan) evaluate(block *lib.CalloutBlock, ms *matchState) (int, error) {
 	if block.CurrentPosition < 0 || block.CurrentPosition > len(block.Subject) {
 		return 1, nil
 	}
 	reverseStart := len(block.Subject) - block.CurrentPosition
 	sub := plan.static
-	var dynamic *lib.Regexp
+
 	if len(plan.external) > 0 {
 		pattern := plan.reverse
 		for _, number := range plan.external {
@@ -420,15 +431,24 @@ func (plan *ecmaLookbehindPlan) evaluate(block *lib.CalloutBlock, reverseSubject
 			}
 			pattern = strings.ReplaceAll(pattern, plan.externalMark[number], literal)
 		}
-		var err error
-		dynamic, err = lib.Compile(pattern, plan.compile)
-		if err != nil {
-			return 1, err
+		// Reuse at most one compiled expression, scoped to this scan. All
+		// plans in the scan share the same compile options and limits.
+		if ms.dynamic == nil || ms.dynamic.String() != pattern {
+			dynamic, err := lib.Compile(pattern, plan.compile)
+			if err != nil {
+				return 1, err
+			}
+			if ms.dynamic != nil {
+				ms.dynamic.Close()
+			}
+			ms.dynamic = dynamic
 		}
-		defer dynamic.Close()
-		sub = dynamic
+		sub = ms.dynamic
 	}
-	match, err := sub.FindFrom(reverseSubject, reverseStart, lib.MatchAnchored)
+	if reverseStart < len(ms.reverse) && !utf8.RuneStart(ms.reverse[reverseStart]) {
+		return 1, lib.ErrBadUTF
+	}
+	match, err := sub.FindFrom(ms.reverse, reverseStart, lib.MatchAnchored|lib.MatchNoUTFCheck)
 	if err != nil {
 		return 1, err
 	}
@@ -456,15 +476,54 @@ func (plan *ecmaLookbehindPlan) evaluate(block *lib.CalloutBlock, reverseSubject
 	return 0, nil
 }
 
+// Translate anchors only after reversing any lookbehind. This avoids
+// reversing the assertions introduced here a second time. JavaScript treats
+// CR and LF independently, and also recognizes the two Unicode separators.
+func ecmaAnchors(expr string, multiline bool) string {
+	if !strings.ContainsAny(expr, "^$") {
+		return expr
+	}
+	start, end := `\A`, `\z`
+	if multiline {
+		start = `(?:\A|(?<=[\r\n\x{2028}\x{2029}]))`
+		end = `(?:\z|(?=[\r\n\x{2028}\x{2029}]))`
+	}
+	var out strings.Builder
+	last := 0
+	for i := 0; i < len(expr); {
+		switch expr[i] {
+		case '\\':
+			i = skipBackendEscape(expr, i)
+			continue
+		case '[':
+			i = skipClass(expr, i)
+			continue
+		case '^', '$':
+			out.WriteString(expr[last:i])
+			if expr[i] == '^' {
+				out.WriteString(start)
+			} else {
+				out.WriteString(end)
+			}
+			last = i + 1
+		}
+		i++
+	}
+	if last == 0 {
+		return expr
+	}
+	out.WriteString(expr[last:])
+	return out.String()
+}
+
 func reverseUTF8Bytes(value []byte) []byte {
-	if len(value) == 0 {
-		return nil
+	out := make([]byte, 0, len(value))
+	for len(value) > 0 {
+		r, n := utf8.DecodeLastRune(value)
+		out = utf8.AppendRune(out, r)
+		value = value[:len(value)-n]
 	}
-	runes := []rune(string(value))
-	for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 {
-		runes[i], runes[j] = runes[j], runes[i]
-	}
-	return []byte(string(runes))
+	return out
 }
 
 func quotePCRE2Literal(value []byte) string {

@@ -42,7 +42,7 @@ type Group struct {
 type Match struct {
 	Group
 
-	regex       *Regexp
+	regex       *program
 	otherGroups []Group
 	populated   bool
 	lm          *lib.Match
@@ -64,7 +64,9 @@ type Match struct {
 type matchState struct {
 	text       []rune
 	subject    []byte
-	runeStarts []int // nil when ASCII (byte offset == rune index)
+	reverse    []byte
+	dynamic    *lib.Regexp // one dynamic lookbehind entry per scan
+	runeStarts []int       // nil when ASCII (byte offset == rune index)
 	ascii      bool
 
 	iter       *lib.Iter
@@ -72,45 +74,31 @@ type matchState struct {
 	iterNext   int // byte offset the next sequential findCore call must request
 }
 
-func newMatchStateString(re *Regexp, s string) *matchState {
-	text := []rune(s)
-	// Pure ASCII fast path: byte offsets equal rune indices, so no rune-start
-	// table is needed. This must be a real ASCII check, not len(text)==len(s):
-	// a string with invalid UTF-8 bytes also maps each bad byte to a single
-	// RuneError, which would spoof the length test and skip normalisation.
-	if isASCII(s) {
-		return &matchState{text: text, subject: stringBytesNoCopy(s), ascii: true}
+func (ms *matchState) closeDynamic() {
+	if ms.dynamic != nil {
+		ms.dynamic.Close()
+		ms.dynamic = nil
 	}
-	var subject []byte
-	if string(text) == s {
-		// Valid UTF-8 (non-ASCII): feed the original bytes to the engine.
-		subject = stringBytesNoCopy(s)
-	} else {
-		// Invalid UTF-8: normalise to the RuneError-substituted encoding so the
-		// engine never sees a malformed subject.
-		subject = []byte(string(text))
-	}
-	return newMatchState(text, subject)
 }
 
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
+// A failed search should never have to materialize the rune view.
+func newMatchStateString(s string) *matchState {
+	return &matchState{subject: subjectBytes(s)}
 }
 
-func newMatchStateRunes(re *Regexp, r []rune) *matchState {
+func newMatchStateRunes(r []rune) *matchState {
 	subject := []byte(string(r))
-	if len(r) == len(subject) {
-		return &matchState{text: r, subject: subject, ascii: true}
-	}
-	return newMatchState(r, subject)
+	ms := &matchState{text: r, subject: subject}
+	ms.indexRunes()
+	return ms
 }
 
-func newMatchState(text []rune, subject []byte) *matchState {
+func (ms *matchState) indexRunes() {
+	text := ms.text
+	if len(text) == len(ms.subject) {
+		ms.ascii = true
+		return
+	}
 	runeStarts := make([]int, len(text)+1)
 	bp := 0
 	for i, r := range text {
@@ -118,7 +106,7 @@ func newMatchState(text []rune, subject []byte) *matchState {
 		bp += runeLen(r)
 	}
 	runeStarts[len(text)] = bp
-	return &matchState{text: text, subject: subject, runeStarts: runeStarts}
+	ms.runeStarts = runeStarts
 }
 
 // byteToRune maps a rune-aligned byte offset in subject to a rune index.
@@ -148,24 +136,27 @@ func (ms *matchState) alignByteStart(s string, startAt int) (int, bool) {
 	if startAt == len(s) {
 		return len(ms.subject), true
 	}
-	if ms.ascii {
-		// Every byte boundary is a rune boundary and subject == s.
-		return startAt, true
+	if len(s) == len(ms.subject) {
+		return startAt, utf8.RuneStart(s[startAt])
 	}
-	runeIdx := 0
-	for bi := range s {
-		if bi == startAt {
-			return ms.runeStarts[runeIdx], true
+	offset := 0
+	for pos, r := range s {
+		if pos == startAt {
+			return offset, true
 		}
-		if bi > startAt {
-			return 0, false
+		if pos > startAt {
+			break
 		}
-		runeIdx++
+		offset += utf8.RuneLen(r)
 	}
 	return 0, false
 }
 
-func (ms *matchState) buildMatch(re *Regexp, lm *lib.Match) *Match {
+func (ms *matchState) buildMatch(re *program, lm *lib.Match) *Match {
+	if ms.text == nil {
+		ms.text = []rune(string(ms.subject))
+		ms.indexRunes()
+	}
 	m := &Match{regex: re, state: ms, lm: lm}
 	m.Group = ms.makeGroup(re, 0, lm.Groups[0])
 	m.endByte = lm.Groups[0].End
@@ -176,7 +167,7 @@ func (ms *matchState) buildMatch(re *Regexp, lm *lib.Match) *Match {
 // fromByte. Creation of the (relatively large) iterator buffer is deferred to
 // the first iterServe call, so callers that take only the first match -- e.g.
 // FindStringMatch with no FindNextMatch -- never pay the allocation.
-func (ms *matchState) armIter(re *Regexp, fromByte int) {
+func (ms *matchState) armIter(fromByte int) {
 	ms.iter = nil
 	ms.iterActive = true
 	ms.iterNext = fromByte
@@ -187,15 +178,15 @@ func (ms *matchState) armIter(re *Regexp, fromByte int) {
 // an empty match (or exhaustion/error) it disarms so the next step falls back to
 // the single-find path, which is byte-for-byte identical to regexp2 across empty
 // matches.
-func (ms *matchState) iterServe(re *Regexp) (*Match, error) {
+func (ms *matchState) iterServe(re *program, limit int) (*Match, error) {
 	if ms.iter == nil {
 		var opts lib.MatchOption
 		if ms.iterNext == len(ms.subject) || (ms.subject[ms.iterNext]&0xC0) != 0x80 {
 			opts = lib.MatchNoUTFCheck
 		}
-		ms.iter = re.re.NewIter(ms.subject, ms.iterNext, opts)
+		ms.iter = lib.NewLimitedIter(re.re, ms.subject, ms.iterNext, opts, limit)
 	}
-	lm := ms.iter.Next()
+	lm := lib.NextWithin(ms.iter, limit)
 	if err := ms.iter.Err(); err != nil {
 		ms.iterActive = false
 		return nil, err
@@ -240,7 +231,7 @@ func (m *Match) populate() {
 	}
 }
 
-func (ms *matchState) makeGroup(re *Regexp, i int, span lib.Span) Group {
+func (ms *matchState) makeGroup(re *program, i int, span lib.Span) Group {
 	g := Group{}
 	g.text = ms.text
 	if name := re.GroupNameFromNumber(i); name != "" {
@@ -271,7 +262,7 @@ func (m *Match) GroupByName(name string) *Group {
 	if num < 0 {
 		return nil
 	}
-	return m.GroupByNumber(num)
+	return m.GroupByNumber(lib.ParticipatingGroup(m.regex.re, name, m.lm.Groups, num))
 }
 
 // GroupByNumber returns the group with the given number, or nil.

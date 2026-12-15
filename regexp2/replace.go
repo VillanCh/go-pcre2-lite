@@ -14,16 +14,17 @@ type MatchEvaluator func(Match) string
 //
 // Supported replacement tokens: $1, ${name}, $$, $&, $`, $', $+, $_.
 func (re *Regexp) Replace(input, replacement string, startAt, count int) (string, error) {
-	toks := re.parseReplacement(replacement)
-	return re.replace(func(m *Match) string { return applyTokens(toks, m) }, input, startAt, count)
+	p := re.current.Load()
+	toks := p.parseReplacement(replacement)
+	return p.replace(func(m *Match) string { return applyTokens(toks, m) }, input, startAt, count)
 }
 
 // ReplaceFunc replaces occurrences using the evaluator function.
 func (re *Regexp) ReplaceFunc(input string, evaluator MatchEvaluator, startAt, count int) (string, error) {
-	return re.replace(func(m *Match) string { return evaluator(*m) }, input, startAt, count)
+	return re.current.Load().replace(func(m *Match) string { return evaluator(*m) }, input, startAt, count)
 }
 
-func (re *Regexp) replace(eval func(*Match) string, input string, startAt, count int) (string, error) {
+func (re *program) replace(eval func(*Match) string, input string, startAt, count int) (string, error) {
 	if count < -1 {
 		return "", errInvalidCount
 	}
@@ -39,6 +40,9 @@ func (re *Regexp) replace(eval func(*Match) string, input string, startAt, count
 		return input, nil
 	}
 
+	if len(re.lookbehinds) > 0 {
+		defer m.state.closeDynamic()
+	}
 	var buf strings.Builder
 	text := m.state.text
 
@@ -56,7 +60,7 @@ func (re *Regexp) replace(eval func(*Match) string, input string, startAt, count
 		if count == 0 {
 			break
 		}
-		m, err = re.FindNextMatch(m)
+		m, err = nextMatch(m, count)
 		if err != nil {
 			return "", err
 		}
@@ -83,11 +87,11 @@ type repToken struct {
 	num  int
 }
 
-func (re *Regexp) isSlot(n int) bool {
+func (re *program) isSlot(n int) bool {
 	return n >= 0 && n < re.re.CaptureCount()
 }
 
-func (re *Regexp) parseReplacement(rep string) []repToken {
+func (re *program) parseReplacement(rep string) []repToken {
 	runes := []rune(rep)
 	n := len(runes)
 	var toks []repToken
@@ -162,7 +166,7 @@ func (re *Regexp) parseReplacement(rep string) []repToken {
 			if j < n && runes[j] == '}' {
 				if num := re.GroupNumberFromName(name); num >= 0 {
 					flush()
-					toks = append(toks, repToken{kind: repGroup, num: num})
+					toks = append(toks, repToken{kind: repGroup, num: num, str: name})
 					i = j + 1
 					continue
 				}
@@ -226,7 +230,13 @@ func applyTokens(toks []repToken, m *Match) string {
 		case repLiteral:
 			b.WriteString(t.str)
 		case repGroup:
-			if g := m.GroupByNumber(t.num); g != nil {
+			var g *Group
+			if t.str != "" {
+				g = m.GroupByName(t.str)
+			} else {
+				g = m.GroupByNumber(t.num)
+			}
+			if g != nil {
 				b.WriteString(g.String())
 			}
 		case repLeft:
