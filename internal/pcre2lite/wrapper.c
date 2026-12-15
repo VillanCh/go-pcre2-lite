@@ -10,7 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef P2L_CHECK_SCRATCH
+#include "pcre2_internal.h"
+#else
 #include "pcre2.h"
+#endif
 #include "wrapper.h"
 
 #define P2L_STRINGIFY2(x) #x
@@ -34,6 +38,7 @@ struct p2l_regex {
 
 struct p2l_scratch {
     pcre2_match_data *md;
+    uint8_t small[P2L_SHORT_BYTES];
 };
 
 typedef struct {
@@ -106,8 +111,7 @@ static uint32_t translate_match_options(uint32_t options, int utf) {
    into the wrapper's P2L_MOPT_* bitmask. Used to encode the cross-batch resume
    token returned by p2l_match_all so the next call can reconstruct the exact
    PCRE2 options (e.g. the PCRE2_NOTEMPTY_ATSTART produced by pcre2_next_match).
-   PCRE2_NO_UTF_CHECK is intentionally never round-tripped; it is a per-batch
-   optimization re-established by each call. */
+   The caller separately tracks the validation state of this scan. */
 static uint32_t untranslate_match_options(uint32_t options) {
     uint32_t out = 0;
     if (options & PCRE2_ANCHORED)         out |= P2L_MOPT_ANCHORED;
@@ -189,7 +193,9 @@ p2l_regex *p2l_compile(const uint8_t *pattern, size_t pattern_len,
     pcre2_pattern_info(code, PCRE2_INFO_NAMECOUNT, &r->name_count);
     pcre2_pattern_info(code, PCRE2_INFO_NAMEENTRYSIZE, &r->name_entry_size);
     pcre2_pattern_info(code, PCRE2_INFO_NAMETABLE, &r->name_table);
-    r->utf = (translate_compile_options(options) & PCRE2_UTF) ? 1 : 0;
+    uint32_t actual = 0;
+    pcre2_pattern_info(code, PCRE2_INFO_ALLOPTIONS, &actual);
+    r->utf = (actual & PCRE2_UTF) != 0;
     r->match_limit = match_limit;
     r->depth_limit = depth_limit;
 
@@ -233,26 +239,51 @@ p2l_scratch *p2l_scratch_new(const p2l_regex *regex) {
     if (regex == NULL || regex->code == NULL) {
         return NULL;
     }
-    p2l_scratch *s = (p2l_scratch *)calloc(1, sizeof(*s));
-    if (s == NULL) {
-        return NULL;
-    }
-    s->md = pcre2_match_data_create_from_pattern(regex->code, NULL);
-    if (s->md == NULL) {
-        free(s);
-        return NULL;
-    }
-    return s;
+    return (p2l_scratch *)calloc(1, sizeof(p2l_scratch));
 }
 
 void p2l_scratch_free(p2l_scratch *scratch) {
-    if (scratch == NULL) {
-        return;
-    }
-    if (scratch->md != NULL) {
+    if (scratch != NULL) {
         pcre2_match_data_free(scratch->md);
+        free(scratch);
     }
-    free(scratch);
+}
+
+size_t p2l_scratch_frames(const p2l_scratch *scratch) {
+    return scratch->md ? pcre2_get_match_data_heapframes_size(scratch->md) : 0;
+}
+
+/* PCRE2 retains the subject in both match data and interpreter frames. Cache
+   only data that has seen C-owned bytes. Borrow long inputs directly, with
+   match data whose lifetime ends before the cgo call returns. Callouts also
+   borrow the original input to preserve their view of the subject. */
+static pcre2_match_data *begin_match(const p2l_regex *regex, p2l_scratch *s,
+                                     const uint8_t **subject, size_t len) {
+    if (s == NULL || len > sizeof(s->small))
+        return pcre2_match_data_create_from_pattern(regex->code, NULL);
+    if (s->md == NULL) {
+        s->md = pcre2_match_data_create_from_pattern(regex->code, NULL);
+        if (s->md == NULL) return NULL;
+#ifdef P2L_CHECK_SCRATCH
+        /* Early match errors may leave the subject field untouched. */
+        s->md->subject = NULL;
+#endif
+    }
+    if (len != 0) memcpy(s->small, *subject, len);
+    *subject = s->small;
+    return s->md;
+}
+
+static void end_match(p2l_scratch *s, pcre2_match_data *md, size_t len) {
+    if (s != NULL && s->md == md) {
+#ifdef P2L_CHECK_SCRATCH
+        if (md->subject != NULL && md->subject != s->small) abort();
+#endif
+        memset(s->small, 0, len);
+        if (p2l_scratch_frames(s) <= 64 * 1024) return;
+        s->md = NULL;
+    }
+    pcre2_match_data_free(md);
 }
 
 static int bridge_callout(pcre2_callout_block *block, void *data) {
@@ -293,22 +324,9 @@ static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
     static const uint8_t empty = 0;
     const uint8_t *subj = (subject == NULL) ? &empty : subject;
 
-    pcre2_match_data *md = NULL;
-    pcre2_match_data *temp = NULL;
-    if (scratch != NULL && scratch->md != NULL) {
-        md = scratch->md;
-    } else {
-        temp = pcre2_match_data_create_from_pattern(regex->code, NULL);
-        if (temp == NULL) {
-            if (error != NULL) {
-                error->code = P2L_ERR_NOMEMORY;
-                snprintf(error->message, sizeof(error->message),
-                         "out of memory (match data)");
-            }
-            return P2L_ERR_NOMEMORY;
-        }
-        md = temp;
-    }
+    if (callout_handle != 0) scratch = NULL;
+    pcre2_match_data *md = begin_match(regex, scratch, &subj, subject_len);
+    if (md == NULL) return P2L_ERR_NOMEMORY;
 
     pcre2_match_context *callout_context = NULL;
     pcre2_match_context *mcontext = regex->mcontext;
@@ -316,7 +334,7 @@ static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
     if (callout_handle != 0) {
         callout_context = pcre2_match_context_create(NULL);
         if (callout_context == NULL) {
-            if (temp != NULL) pcre2_match_data_free(temp);
+            end_match(scratch, md, subject_len);
             return P2L_ERR_NOMEMORY;
         }
         if (regex->match_limit > 0) {
@@ -363,9 +381,7 @@ done:
     if (callout_context != NULL) {
         pcre2_match_context_free(callout_context);
     }
-    if (temp != NULL) {
-        pcre2_match_data_free(temp);
-    }
+    end_match(scratch, md, subject_len);
     return result;
 }
 
@@ -390,7 +406,7 @@ int p2l_match_callout(const p2l_regex *regex, const uint8_t *subject,
 int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
                   size_t subject_len, size_t start_offset, uint32_t in_options,
                   p2l_scratch *scratch, p2l_span *spans, size_t span_capacity,
-                  size_t max_matches, size_t *out_match_count,
+                  size_t max_matches, int index_only, size_t *out_match_count,
                   size_t *out_next_start, uint32_t *out_next_options,
                   p2l_error *error) {
     clear_error(error);
@@ -417,26 +433,10 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
     static const uint8_t empty = 0;
     const uint8_t *subj = (subject == NULL) ? &empty : subject;
 
-    /* The batched iterator requires its own match data; the caller's pooled
-       scratch supplies it (a temporary is created if absent). */
-    pcre2_match_data *md = NULL;
-    pcre2_match_data *temp = NULL;
-    if (scratch != NULL && scratch->md != NULL) {
-        md = scratch->md;
-    } else {
-        temp = pcre2_match_data_create_from_pattern(regex->code, NULL);
-        if (temp == NULL) {
-            if (error != NULL) {
-                error->code = P2L_ERR_NOMEMORY;
-                snprintf(error->message, sizeof(error->message),
-                         "out of memory (match data)");
-            }
-            return P2L_ERR_NOMEMORY;
-        }
-        md = temp;
-    }
+    pcre2_match_data *md = begin_match(regex, scratch, &subj, subject_len);
+    if (md == NULL) return P2L_ERR_NOMEMORY;
 
-    const size_t stride = (size_t)regex->capture_count + 1;
+    const size_t stride = index_only ? 1 : (size_t)regex->capture_count + 1;
     size_t count = 0;
     PCRE2_SIZE pos = start_offset;
     const int utf = regex->utf;
@@ -455,6 +455,7 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
             }
             if (out_next_options != NULL) {
                 *out_next_options = untranslate_match_options(mopts);
+                if (utf && validated) *out_next_options |= P2L_MOPT_NO_UTF_CHECK;
             }
             rc_more = 1;
             break;
@@ -462,6 +463,11 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
 
         uint32_t call_opts = mopts;
         if (utf && validated) {
+            /* A UTF pattern containing \C can end inside a code point. */
+            if (pos < subject_len && (subj[pos] & 0xc0) == 0x80) {
+                rc_more = map_match_error(PCRE2_ERROR_BADUTFOFFSET, error);
+                break;
+            }
             call_opts |= PCRE2_NO_UTF_CHECK;
         }
         int rc = pcre2_match(regex->code, (PCRE2_SPTR)subj, subject_len, pos,
@@ -476,14 +482,8 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
             break;
         }
         if (rc < 0) {
-            int mapped = map_match_error(rc, error);
-            if (out_match_count != NULL) {
-                *out_match_count = count;
-            }
-            if (temp != NULL) {
-                pcre2_match_data_free(temp);
-            }
-            return mapped;
+            rc_more = map_match_error(rc, error);
+            break;
         }
 
         PCRE2_SIZE *ov = pcre2_get_ovector_pointer(md);
@@ -493,6 +493,14 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
             dst[i].end = (size_t)ov[2 * i + 1];
         }
         count++;
+
+        if (index_only && ov[0] == ov[1]) {
+            if (ov[1] == subject_len) break;
+            pos = ov[1] + 1;
+            while (utf && pos < subject_len && (subj[pos] & 0xc0) == 0x80) pos++;
+            mopts = 0;
+            continue;
+        }
 
         /* Advance to the next match using the official PCRE2 10.47 iteration
            helper. It encapsulates empty-match advancement and the rare
@@ -505,10 +513,42 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
     if (out_match_count != NULL) {
         *out_match_count = count;
     }
-    if (temp != NULL) {
-        pcre2_match_data_free(temp);
-    }
+    end_match(scratch, md, subject_len);
     return rc_more;
+}
+
+p2l_compiled p2l_compile_info(const uint8_t *pattern, size_t length,
+                              uint32_t options, uint32_t match_limit,
+                              uint32_t depth_limit, p2l_error *error) {
+    p2l_regex *r = p2l_compile(pattern, length, options, match_limit, depth_limit, error);
+    p2l_compiled info = {0};
+    if (r != NULL) {
+        info.regex = r;
+        info.groups = p2l_capture_count(r);
+        info.names = p2l_name_count(r);
+        info.name_entry_size = r->name_entry_size;
+        info.name_table = r->name_table;
+        info.utf = r->utf;
+    }
+    return info;
+}
+
+int p2l_match_records(const p2l_regex *regex, p2l_scratch *scratch,
+                       p2l_records *records, size_t count, p2l_error *error) {
+    size_t pos = 0;
+    records->completed = 0;
+    if (count > sizeof(records->results)) return P2L_ERR_SHORTBUF;
+    for (size_t i = 0; i < count; i++) {
+        size_t n = records->lengths[i];
+        if (n > sizeof(records->data) - pos) return P2L_ERR_SHORTBUF;
+        int rc = p2l_match(regex, records->data + pos, n, 0, 0, scratch,
+                           NULL, 0, NULL, error);
+        if (rc < 0) return rc;
+        records->results[i] = rc > 0;
+        records->completed++;
+        pos += n;
+    }
+    return 0;
 }
 
 size_t p2l_capture_count(const p2l_regex *regex) {

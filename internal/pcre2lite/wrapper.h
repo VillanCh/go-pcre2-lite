@@ -123,6 +123,32 @@ void p2l_free(p2l_regex *regex);
 /* Scratch lifecycle. A scratch is sized for a particular regex. */
 p2l_scratch *p2l_scratch_new(const p2l_regex *regex);
 void p2l_scratch_free(p2l_scratch *scratch);
+size_t p2l_scratch_frames(const p2l_scratch *scratch);
+/* Return compile metadata with one crossing, including inline UTF flags. */
+typedef struct {
+    p2l_regex *regex;
+    size_t groups;
+    size_t names;
+    size_t name_entry_size;
+    const uint8_t *name_table; /* borrowed until p2l_free */
+    int utf;
+} p2l_compiled;
+
+p2l_compiled p2l_compile_info(const uint8_t *pattern, size_t length,
+                              uint32_t options, uint32_t match_limit,
+                              uint32_t depth_limit, p2l_error *error);
+
+/* Pointer-free staging area for independent short subjects. */
+#define P2L_SHORT_BYTES 512
+typedef struct {
+    uint8_t data[8192];
+    uint16_t lengths[64];
+    uint8_t results[64];
+    size_t completed;
+} p2l_records;
+
+int p2l_match_records(const p2l_regex *regex, p2l_scratch *scratch,
+                       p2l_records *records, size_t count, p2l_error *error);
 
 /*
  * Run a single match starting at start_offset.
@@ -139,7 +165,8 @@ void p2l_scratch_free(p2l_scratch *scratch);
  * required size.
  *
  * scratch may be NULL, in which case a temporary match block is allocated for
- * the call. Providing a pooled scratch avoids per-call C allocation.
+ * the call. For short subjects the scratch caches match data and owns a
+ * copy of the input. Long subjects and callouts use call-local match data.
  */
 int p2l_match(const p2l_regex *regex, const uint8_t *subject, size_t subject_len,
               size_t start_offset, uint32_t options, p2l_scratch *scratch,
@@ -172,12 +199,14 @@ int p2l_match_callout(const p2l_regex *regex, const uint8_t *subject,
  *   <0  error or limit hit (one of P2L_ERR_*); *out_match_count holds the
  *       matches gathered before the error.
  *
- * Empty matches are handled per the standard PCRE2 global-match algorithm.
+ * In index mode only group 0 is exported and empty matches advance by one
+ * character (regexp2). Otherwise use the standard PCRE2 global algorithm.
+ * A resumed NO_UTF_CHECK flag is valid only for this same immutable subject.
  */
 int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
                   size_t subject_len, size_t start_offset, uint32_t in_options,
                   p2l_scratch *scratch, p2l_span *spans, size_t span_capacity,
-                  size_t max_matches, size_t *out_match_count,
+                  size_t max_matches, int index_only, size_t *out_match_count,
                   size_t *out_next_start, uint32_t *out_next_options,
                   p2l_error *error);
 

@@ -16,9 +16,12 @@ package pcre2lite
 import "C"
 
 import (
+	"bytes"
+	"math/rand/v2"
 	"runtime"
 	"runtime/cgo"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -34,8 +37,8 @@ func Version() string {
 // goroutines. Call Close to release the underlying C memory; a finalizer acts
 // only as a leak safety net.
 type Regexp struct {
-	mu     sync.RWMutex
-	closed bool
+	mu     sync.RWMutex // serializes Close and protects overflow matches
+	closed atomic.Bool
 
 	ptr  *C.p2l_regex
 	pool scratchPool
@@ -44,9 +47,10 @@ type Regexp struct {
 	utf        bool
 	groupCount int // number of groups including group 0
 
-	nameToNumber map[string]int
-	numberToName map[int]string
-	orderedNames []string
+	nameToNumber   map[string]int
+	duplicateNames map[string][]int
+	numberToName   map[int]string
+	orderedNames   []string
 }
 
 // CalloutBlock is the mutable zero-width match state exposed by an explicit
@@ -118,11 +122,12 @@ func p2l_go_callout(handle C.uintptr_t, raw *C.p2l_callout_block) (result C.int)
 
 // Compile compiles pattern with the given options.
 func Compile(pattern string, opts CompileOptions) (*Regexp, error) {
-	pb := []byte(pattern)
+	pb := stringBytes(pattern)
 	var cerr C.p2l_error
-	ptr := C.p2l_compile(bytePtr(pb), C.size_t(len(pb)), opts.cmask(),
+	info := C.p2l_compile_info(bytePtr(pb), C.size_t(len(pb)), opts.cmask(),
 		C.uint32_t(opts.MatchLimit), C.uint32_t(opts.DepthLimit), &cerr)
 	runtime.KeepAlive(pb)
+	ptr := info.regex
 	if ptr == nil {
 		return nil, &CompileError{
 			Pattern: pattern,
@@ -135,24 +140,36 @@ func Compile(pattern string, opts CompileOptions) (*Regexp, error) {
 	r := &Regexp{
 		ptr:        ptr,
 		pattern:    pattern,
-		utf:        opts.UTF,
-		groupCount: int(C.p2l_capture_count(ptr)),
+		utf:        info.utf != 0,
+		groupCount: int(info.groups),
 	}
-	r.pool.re = ptr
 
-	if nc := int(C.p2l_name_count(ptr)); nc > 0 {
+	if nc := int(info.names); nc > 0 {
 		r.nameToNumber = make(map[string]int, nc)
 		r.numberToName = make(map[int]string, nc)
-		buf := make([]C.char, 256)
+		r.orderedNames = make([]string, 0, nc)
+		// PCRE2's 8-bit table stores a big-endian group number followed
+		// by its NUL-terminated name. Copy names while the code is owned
+		// exclusively by Compile, without a cgo call per group.
+		width := int(info.name_entry_size)
+		table := unsafe.Slice((*byte)(unsafe.Pointer(info.name_table)), nc*width)
 		for i := 0; i < nc; i++ {
-			var num C.uint32_t
-			n := C.p2l_group_name(ptr, C.size_t(i), &buf[0], C.size_t(len(buf)), &num)
-			if n < 0 {
-				continue
+			entry := table[i*width : (i+1)*width]
+			num := int(entry[0])<<8 | int(entry[1])
+			raw := entry[2:]
+			name := string(raw[:bytes.IndexByte(raw, 0)])
+			if first, found := r.nameToNumber[name]; found {
+				if r.duplicateNames == nil {
+					r.duplicateNames = make(map[string][]int)
+				}
+				if len(r.duplicateNames[name]) == 0 {
+					r.duplicateNames[name] = []int{first}
+				}
+				r.duplicateNames[name] = append(r.duplicateNames[name], num)
+			} else {
+				r.nameToNumber[name] = num
 			}
-			name := C.GoStringN(&buf[0], n)
-			r.nameToNumber[name] = int(num)
-			r.numberToName[int(num)] = name
+			r.numberToName[num] = name
 			r.orderedNames = append(r.orderedNames, name)
 		}
 	}
@@ -231,14 +248,74 @@ func (r *Regexp) Match(input []byte) (bool, error) {
 
 // MatchOpts is Match with explicit per-call match options (zero allocation).
 func (r *Regexp) MatchOpts(input []byte, opts MatchOption) (bool, error) {
-	rc, err := r.runMatch(input, 0, opts, nil)
+	_, rc, err := r.runMatch(input, 0, opts, false)
 	if err != nil {
 		return false, err
 	}
 	return rc > 0, nil
 }
 
-// MatchString is the string form of Match. It does not copy the input.
+// MatchBatch matches independent inputs in order, reusing dst[:0] when
+// its capacity permits. The returned slice belongs to the caller. Matching
+// stops at the first error, whose input index is len(results). An empty list
+// returns dst[:0] and nil. Each empty record is an ordinary empty subject.
+func (r *Regexp) MatchBatch(dst []bool, inputs [][]byte) (results []bool, err error) {
+	results = dst[:0]
+	if len(inputs) == 0 {
+		return results, nil
+	}
+	if cap(results) < len(inputs) {
+		results = make([]bool, 0, len(inputs))
+	}
+	for len(inputs) > 0 {
+		// Long subjects take the regular zero-copy path. Never pack them just
+		// to save a cgo crossing, or hold the lease across the entire input list.
+		if len(inputs) == 1 || len(inputs[0]) > C.P2L_SHORT_BYTES {
+			ok, e := r.Match(inputs[0])
+			if e != nil {
+				return results, e
+			}
+			results = append(results, ok)
+			inputs = inputs[1:]
+			continue
+		}
+		ms, e := r.borrow()
+		if e != nil {
+			return results, e
+		}
+		if ms.records == nil {
+			ms.records = new(C.p2l_records)
+		}
+		block := ms.records
+		data := unsafe.Slice((*byte)(unsafe.Pointer(&block.data[0])), len(block.data))
+		count, used := 0, 0
+		for _, b := range inputs {
+			if count == len(block.lengths) || len(b) > C.P2L_SHORT_BYTES || len(b) > len(block.data)-used {
+				break
+			}
+			block.lengths[count] = C.uint16_t(len(b))
+			copy(data[used:], b)
+			count++
+			used += len(b)
+		}
+		rc := C.p2l_match_records(r.ptr, ms.c, block, C.size_t(count), &ms.cerr)
+		for _, v := range block.results[:block.completed] {
+			results = append(results, v != 0)
+		}
+		clear(block.data[:used])
+		if rc < 0 {
+			err = translateMatchError(int(rc), &ms.cerr)
+		}
+		r.release(ms)
+		if err != nil {
+			return results, err
+		}
+		inputs = inputs[count:]
+	}
+	return results, nil
+}
+
+// MatchString is the string form of Match. It avoids a Go heap copy.
 func (r *Regexp) MatchString(input string) (bool, error) {
 	return r.Match(stringBytes(input))
 }
@@ -257,15 +334,11 @@ func (r *Regexp) FindFrom(input []byte, start int, opts MatchOption) (*Match, er
 	if start > len(input) {
 		return nil, nil
 	}
-	spans := make([]C.p2l_span, r.groupCount)
-	rc, err := r.runMatch(input, start, opts, spans)
-	if err != nil {
+	groups, rc, err := r.runMatch(input, start, opts, true)
+	if rc <= 0 {
 		return nil, err
 	}
-	if rc == 0 {
-		return nil, nil
-	}
-	return &Match{Input: input, Groups: spansToGo(spans)}, nil
+	return &Match{Input: input, Groups: groups}, nil
 }
 
 // FindFromCallout is FindFrom with an explicit-callout handler. It is intended
@@ -292,74 +365,116 @@ func (r *Regexp) FindFromCallout(input []byte, start int, opts MatchOption, call
 	return &Match{Input: input, Groups: spansToGo(spans)}, nil
 }
 
-// findAllBatch is the number of matches gathered per cgo call by FindAll and
-// Iter. It bounds the temporary span buffer (findAllBatch*groupCount spans) and
-// amortizes the cgo boundary cost across many small matches.
-const findAllBatch = 256
+const (
+	findAllBatch = 256
+	batchBytes   = 32 << 10
+)
+
+// One complete row is the minimum even if the captures exceed the budget.
+func batchSize(length, stride, limit int) int {
+	n := min(findAllBatch, max(1, batchBytes/int(C.sizeof_p2l_span)/stride))
+	if length < n {
+		n = max(1, length+1)
+	}
+	if limit > 0 {
+		n = min(n, limit)
+	}
+	return n
+}
+
+// Estimate density only after observing a full batch. Bound speculation for
+// inputs that start with a dense prefix followed by a long gap.
+func growResults[T any](out []T, n, next, length, limit int, more bool) []T {
+	if n <= cap(out)-len(out) {
+		return out
+	}
+	needed := len(out) + n
+	size := needed
+	if more && next > 0 {
+		// Once a dense result exceeds the initial cap, grow geometrically
+		// up to its projected size. Avoid quadratic growth on sparse tails.
+		projected := float64(length) * float64(needed) / float64(next)
+		ceiling := max(32768, 2*len(out))
+		size = max(needed, len(out)+len(out)/2, int(min(float64(ceiling), projected)))
+		if limit > 0 {
+			size = min(size, limit)
+		}
+	}
+	grown := make([]T, len(out), size)
+	copy(grown, out)
+	return grown
+}
 
 // FindAll returns successive non-overlapping matches. limit < 0 means all;
-// limit == 0 returns nil. Empty matches are handled per the PCRE2 convention.
-//
-// Matching is performed in batches inside a single cgo call each, so the number
-// of C round trips is roughly ceil(N/findAllBatch) rather than N. Each batch
-// decodes into one backing []Span, so allocations scale with the number of
-// batches, not the number of matches.
+// limit == 0 returns nil. On error the successful prefix is returned as well.
+// Empty matches advance according to the PCRE2 global matching convention.
 func (r *Regexp) FindAll(input []byte, limit int) ([]Match, error) {
 	if limit == 0 {
 		return nil, nil
 	}
 	stride := r.groupCount
-	batch := findAllBatch
-	if limit > 0 && limit < batch {
-		batch = limit
-	}
+	batch := batchSize(len(input), stride, limit)
 	buf := make([]C.p2l_span, batch*stride)
-
 	var out []Match
-	start := 0
 	var opts MatchOption
+	start := 0
 	for {
-		n, more, next, nextOpts, err := r.runMatchAll(input, start, opts, buf, batch)
-		if err != nil {
-			return out, err
+		if limit > 0 {
+			batch = min(batch, limit-len(out))
 		}
+		n, more, next, nextOpts, err := r.runMatchAll(input, start, opts, buf, batch, 0)
 		if n > 0 {
-			backing := make([]Span, n*stride)
-			for mi := 0; mi < n; mi++ {
-				base := mi * stride
-				decodeSpans(buf[base:base+stride], backing[base:base+stride])
+			out = growResults(out, n, next, len(input), limit, more)
+			backing := spansToGo(buf[:n*stride])
+			for base := 0; base < len(backing); base += stride {
 				out = append(out, Match{Input: input, Groups: backing[base : base+stride : base+stride]})
-				if limit > 0 && len(out) >= limit {
-					return out, nil
-				}
 			}
 		}
-		if !more {
-			break
+		if !more || len(out) == limit {
+			return out, err
 		}
-		start = next
-		opts = nextOpts
+		start, opts = next, nextOpts
 	}
-	return out, nil
+}
+
+// ValidUTFIndices is for the regexp2 adapter after UTF-8 validation. Return
+// only group zero, with regexp2's one-rune advance after an empty match.
+func ValidUTFIndices(r *Regexp, input []byte, limit int) ([][2]int, error) {
+	if limit == 0 {
+		return nil, nil
+	}
+	batch := batchSize(len(input), 1, limit)
+	buf := make([]C.p2l_span, batch)
+	var out [][2]int
+	start, opts := 0, MatchNoUTFCheck
+	for {
+		if limit > 0 {
+			batch = min(batch, limit-len(out))
+		}
+		n, more, next, nextOpts, err := r.runMatchAll(input, start, opts, buf, batch, 1)
+		out = growResults(out, n, next, len(input), limit, more)
+		for _, span := range buf[:n] {
+			out = append(out, [2]int{int(span.start), int(span.end)})
+		}
+		if !more || len(out) == limit {
+			return out, err
+		}
+		start, opts = next, nextOpts
+	}
 }
 
 // runMatchAll performs one batched C match call, returning the number of matches
-// written into buf, whether more remain, and the resume cursor/options. The read
-// lock is held for the whole batch so Close waits for it to finish.
-func (r *Regexp) runMatchAll(subject []byte, start int, opts MatchOption, buf []C.p2l_span, maxMatches int) (n int, more bool, next int, nextOpts MatchOption, err error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if r.closed {
-		return 0, false, 0, 0, ErrClosed
-	}
-	ms := r.pool.get()
-	if ms == nil {
-		return 0, false, 0, 0, ErrNoMemory
+// written into buf, whether more remain, and the resume cursor/options. A scratch lease
+// keeps the compiled pattern alive for this batch.
+func (r *Regexp) runMatchAll(subject []byte, start int, opts MatchOption, buf []C.p2l_span, maxMatches int, indexOnly C.int) (n int, more bool, next int, nextOpts MatchOption, err error) {
+	ms, borrowErr := r.borrow()
+	if borrowErr != nil {
+		return 0, false, 0, 0, borrowErr
 	}
 
 	rc := C.p2l_match_all(r.ptr, bytePtr(subject), C.size_t(len(subject)),
 		C.size_t(start), C.uint32_t(opts), ms.c,
-		&buf[0], C.size_t(len(buf)), C.size_t(maxMatches),
+		&buf[0], C.size_t(len(buf)), C.size_t(maxMatches), indexOnly,
 		&ms.matchCnt, &ms.nextStart, &ms.nextOpts, &ms.cerr)
 	runtime.KeepAlive(subject)
 
@@ -371,7 +486,7 @@ func (r *Regexp) runMatchAll(subject []byte, start int, opts MatchOption, buf []
 	} else {
 		more = rc == 1
 	}
-	r.pool.put(ms)
+	r.release(ms)
 	return n, more, next, nextOpts, err
 }
 
@@ -381,24 +496,35 @@ func (r *Regexp) runMatchAll(subject []byte, start int, opts MatchOption, buf []
 // goroutine. Each chunk decodes into a fresh backing slice, so a *Match returned
 // by Next stays valid indefinitely (it does not alias a buffer reused later).
 type Iter struct {
-	r      *Regexp
-	input  []byte
-	stride int
-	buf    []C.p2l_span // reusable C-span scratch for one chunk
+	r       *Regexp
+	input   []byte
+	private []byte // UTF snapshot for refills of a caller-owned byte slice
+	mutable bool
+	stride  int
+	buf     []C.p2l_span // reusable C-span scratch for one chunk
 
 	backing []Span // backing for the current chunk only (fresh each fill)
 	n       int    // matches decoded in the current chunk
 	pos     int    // next match index within the current chunk
 	done    bool
 
-	start int
-	opts  MatchOption
-	err   error
+	start   int
+	opts    MatchOption
+	err     error
+	pending error
 }
 
 // NewIter returns a batched iterator over input starting at byte offset start
-// with the given resume options (pass 0 for a fresh scan).
+// with the given resume options (pass 0 for a fresh scan). The input must
+// remain unchanged until the scan ends, including between calls to Next.
 func (r *Regexp) NewIter(input []byte, start int, opts MatchOption) *Iter {
+	it := NewLimitedIter(r, input, start, opts, -1)
+	it.mutable = r.utf && opts&MatchNoUTFCheck == 0
+	return it
+}
+
+// NewLimitedIter caps the initial scratch buffer for a bounded regexp2 scan.
+func NewLimitedIter(r *Regexp, input []byte, start int, opts MatchOption, limit int) *Iter {
 	if start < 0 {
 		start = 0
 	}
@@ -407,7 +533,7 @@ func (r *Regexp) NewIter(input []byte, start int, opts MatchOption) *Iter {
 		r:      r,
 		input:  input,
 		stride: stride,
-		buf:    make([]C.p2l_span, findAllBatch*stride),
+		buf:    make([]C.p2l_span, batchSize(len(input)-start, stride, limit)*stride),
 		start:  start,
 		opts:   opts,
 	}
@@ -415,12 +541,18 @@ func (r *Regexp) NewIter(input []byte, start int, opts MatchOption) *Iter {
 
 // Next returns the next match, or nil when the input is exhausted or an error
 // occurred (check Err).
-func (it *Iter) Next() *Match {
+func (it *Iter) Next() *Match { return NextWithin(it, -1) }
+
+// NextWithin requests the next result without reading past a known limit.
+func NextWithin(it *Iter, limit int) *Match {
 	if it.pos >= it.n {
-		if it.done || it.err != nil {
+		if it.done {
+			it.err = it.pending
 			return nil
 		}
-		if !it.fill() || it.n == 0 {
+		it.fill(limit)
+		if it.n == 0 {
+			it.err = it.pending
 			return nil
 		}
 	}
@@ -432,53 +564,54 @@ func (it *Iter) Next() *Match {
 // Err returns the first error encountered during iteration, if any.
 func (it *Iter) Err() error { return it.err }
 
-func (it *Iter) fill() bool {
-	n, more, next, nextOpts, err := it.r.runMatchAll(it.input, it.start, it.opts, it.buf, findAllBatch)
-	if err != nil {
-		it.err = err
-		it.done = true
-		return false
+func (it *Iter) fill(limit int) {
+	batch := len(it.buf) / it.stride
+	if limit > 0 {
+		batch = min(batch, limit)
 	}
+	// Public byte slices (also exposed via Match.Input) can change between
+	// Next calls. Only on the first refill, take a private snapshot and
+	// revalidate it. Subsequent batches can trust that snapshot. Immutable
+	// regexp2 scans and explicitly prevalidated callers avoid this copy.
+	if it.mutable && it.opts&MatchNoUTFCheck != 0 {
+		it.private = bytes.Clone(it.input)
+		it.opts &^= MatchNoUTFCheck
+		it.mutable = false
+	}
+	subject := it.input
+	if it.private != nil {
+		subject = it.private
+	}
+	n, more, next, nextOpts, err := it.r.runMatchAll(subject, it.start, it.opts, it.buf, batch, 0)
+	it.pending = err
+	it.done = !more
+	it.n, it.pos = n, 0
 	if n > 0 {
-		it.backing = make([]Span, n*it.stride)
-		for mi := 0; mi < n; mi++ {
-			base := mi * it.stride
-			decodeSpans(it.buf[base:base+it.stride], it.backing[base:base+it.stride])
-		}
+		it.backing = spansToGo(it.buf[:n*it.stride])
 	}
-	it.n = n
-	it.pos = 0
-	it.start = next
-	it.opts = nextOpts
-	if !more {
-		it.done = true
-	}
-	return true
+	it.start, it.opts = next, nextOpts
 }
 
-// runMatch executes a single C match. The read lock is held across the C call
+// runMatch executes a single C match. A scratch lease is held across the C call
 // so that Close blocks until all in-flight matches complete. The per-call C
 // out-parameters (error and span count) live inside the pooled scratch so the
 // boolean path performs zero Go heap allocations.
-func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, spans []C.p2l_span) (int, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if r.closed {
-		return 0, ErrClosed
-	}
-
-	ms := r.pool.get()
-	if ms == nil {
-		return 0, ErrNoMemory
+func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, capture bool) ([]Span, int, error) {
+	ms, borrowErr := r.borrow()
+	if borrowErr != nil {
+		return nil, 0, borrowErr
 	}
 
 	var (
 		spanPtr *C.p2l_span
 		spanCap C.size_t
 	)
-	if len(spans) > 0 {
-		spanPtr = &spans[0]
-		spanCap = C.size_t(len(spans))
+	if capture {
+		if len(ms.spans) == 0 {
+			ms.spans = make([]C.p2l_span, r.groupCount)
+		}
+		spanPtr = &ms.spans[0]
+		spanCap = C.size_t(len(ms.spans))
 	}
 
 	rc := C.p2l_match(r.ptr, bytePtr(subject), C.size_t(len(subject)),
@@ -490,21 +623,23 @@ func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, spans []C
 	if int(rc) < 0 {
 		err = translateMatchError(int(rc), &ms.cerr)
 	}
-	r.pool.put(ms)
-	return int(rc), err
+	var groups []Span
+	if capture && rc > 0 {
+		groups = spansToGo(ms.spans)
+	}
+	if len(ms.spans) > batchBytes/int(C.sizeof_p2l_span) {
+		ms.spans = nil
+	}
+	r.release(ms)
+	return groups, int(rc), err
 }
 
 func (r *Regexp) runMatchCallout(subject []byte, start int, opts MatchOption, spans []C.p2l_span, callback CalloutFunc) (int, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if r.closed {
-		return 0, ErrClosed
+	ms, borrowErr := r.borrow()
+	if borrowErr != nil {
+		return 0, borrowErr
 	}
-	ms := r.pool.get()
-	if ms == nil {
-		return 0, ErrNoMemory
-	}
-	defer r.pool.put(ms)
+	defer r.release(ms)
 
 	var spanPtr *C.p2l_span
 	if len(spans) > 0 {
@@ -545,23 +680,10 @@ func translateMatchError(rc int, cerr *C.p2l_error) error {
 	}
 }
 
-// Close releases the C resources held by the Regexp. It is idempotent and safe
-// to call concurrently with matches: it waits for in-flight matches to finish
-// (via the write lock) before freeing. Matches started after Close return
-// ErrClosed.
+// Close waits for in-flight matches and releases all C resources. It is
+// idempotent. Matches started after Close return ErrClosed.
 func (r *Regexp) Close() error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return nil
-	}
-	r.closed = true
-	r.pool.freeAll()
-	if r.ptr != nil {
-		C.p2l_free(r.ptr)
-		r.ptr = nil
-		r.pool.re = nil
-	}
+	r.finalize()
 	runtime.SetFinalizer(r, nil)
 	return nil
 }
@@ -569,15 +691,22 @@ func (r *Regexp) Close() error {
 func (r *Regexp) finalize() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	if r.closed.Swap(true) {
 		return
 	}
-	r.closed = true
-	r.pool.freeAll()
+	// Once closed is published, any new borrower will fail its check under
+	// the slot lock. Wait for the current owners before freeing the code.
+	for i := range r.pool.slots {
+		if s := r.pool.slots[i].Swap(nil); s != nil {
+			s.mu.Lock()
+			C.p2l_scratch_free(s.c)
+			s.c = nil
+			s.mu.Unlock()
+		}
+	}
 	if r.ptr != nil {
 		C.p2l_free(r.ptr)
 		r.ptr = nil
-		r.pool.re = nil
 	}
 }
 
@@ -593,7 +722,18 @@ func (r *Regexp) String() string { return r.pattern }
 // UTF reports whether the pattern was compiled in UTF mode.
 func (r *Regexp) UTF() bool { return r.utf }
 
-// NamedGroupNumber returns the group number for a named group.
+// ParticipatingGroup resolves duplicate names in PCRE2 name-table order.
+// Fall back to the first slot when all candidates are unset.
+func ParticipatingGroup(r *Regexp, name string, groups []Span, fallback int) int {
+	for _, i := range r.duplicateNames[name] {
+		if i < len(groups) && !groups[i].IsUnset() {
+			return i
+		}
+	}
+	return fallback
+}
+
+// NamedGroupNumber returns the first group number for a named group.
 func (r *Regexp) NamedGroupNumber(name string) (int, bool) {
 	n, ok := r.nameToNumber[name]
 	return n, ok
@@ -632,9 +772,13 @@ func decodeSpans(src []C.p2l_span, dst []Span) {
 // out-parameters. Keeping cerr and spanCnt here (rather than as locals whose
 // address is taken on every call) keeps the boolean match path allocation-free.
 type matchScratch struct {
-	c       *C.p2l_scratch
-	cerr    C.p2l_error
-	spanCnt C.size_t
+	mu        sync.Mutex
+	transient bool
+	spans     []C.p2l_span
+	records   *C.p2l_records
+	c         *C.p2l_scratch
+	cerr      C.p2l_error
+	spanCnt   C.size_t
 
 	// Out-parameters for the batched p2l_match_all path. Kept here so their
 	// addresses point into the pooled scratch rather than escaping locals.
@@ -643,56 +787,77 @@ type matchScratch struct {
 	nextOpts  C.uint32_t
 }
 
-// scratchPool reuses match scratches to avoid per-match C allocation. It also
-// tracks every allocated scratch so Close can free them deterministically.
+// Cached leases have independent locks. Avoid touching a shared reader
+// counter in the hot path. Only allocate additional slots on contention.
 type scratchPool struct {
-	mu   sync.Mutex
-	free []*matchScratch
-	all  []*matchScratch
-	re   *C.p2l_regex
+	slots [16]atomic.Pointer[matchScratch]
+	used  atomic.Uint32
 }
 
-func (p *scratchPool) get() *matchScratch {
-	p.mu.Lock()
-	if n := len(p.free); n > 0 {
-		s := p.free[n-1]
-		p.free = p.free[:n-1]
-		p.mu.Unlock()
-		return s
+func (r *Regexp) borrow() (*matchScratch, error) {
+	if r.closed.Load() {
+		return nil, ErrClosed
 	}
-	re := p.re
-	p.mu.Unlock()
-	if re == nil {
-		return nil
+	start := 0
+	if n := r.pool.used.Load(); n > 1 {
+		start = int(rand.Uint32N(n))
 	}
-	c := C.p2l_scratch_new(re)
+	for j := range r.pool.slots {
+		i := (start + j) % len(r.pool.slots)
+		slot := &r.pool.slots[i]
+		s := slot.Load()
+		if s == nil {
+			s = &matchScratch{}
+			if slot.CompareAndSwap(nil, s) {
+				r.pool.used.Add(1)
+			} else if s = slot.Load(); s == nil {
+				return nil, ErrClosed
+			}
+		}
+		if !s.mu.TryLock() {
+			continue
+		}
+		if r.closed.Load() {
+			// A new, empty slot may have appeared after Close swept this
+			// index. Leave populated slots for Close to drain under the lock.
+			if s.c == nil {
+				slot.CompareAndSwap(s, nil)
+			}
+			s.mu.Unlock()
+			return nil, ErrClosed
+		}
+		if s.c == nil {
+			s.c = C.p2l_scratch_new(r.ptr)
+			if s.c == nil {
+				s.mu.Unlock()
+				return nil, ErrNoMemory
+			}
+		}
+		return s, nil
+	}
+	// A burst beyond the cache uses transient scratch. The shared read lock
+	// keeps the compiled code alive until this untracked lease returns.
+	r.mu.RLock()
+	if r.closed.Load() {
+		r.mu.RUnlock()
+		return nil, ErrClosed
+	}
+	c := C.p2l_scratch_new(r.ptr)
 	if c == nil {
-		return nil
+		r.mu.RUnlock()
+		return nil, ErrNoMemory
 	}
-	ms := &matchScratch{c: c}
-	p.mu.Lock()
-	p.all = append(p.all, ms)
-	p.mu.Unlock()
-	return ms
+	return &matchScratch{c: c, transient: true}, nil
 }
 
-func (p *scratchPool) put(s *matchScratch) {
-	if s == nil {
+func (r *Regexp) release(s *matchScratch) {
+	if s.transient {
+		C.p2l_scratch_free(s.c)
+		r.mu.RUnlock()
 		return
 	}
-	p.mu.Lock()
-	p.free = append(p.free, s)
-	p.mu.Unlock()
-}
-
-func (p *scratchPool) freeAll() {
-	p.mu.Lock()
-	for _, s := range p.all {
-		C.p2l_scratch_free(s.c)
-	}
-	p.all = nil
-	p.free = nil
-	p.mu.Unlock()
+	s.mu.Unlock()
+	runtime.KeepAlive(r)
 }
 
 func bytePtr(b []byte) *C.uint8_t {
@@ -710,3 +875,6 @@ func stringBytes(s string) []byte {
 	}
 	return unsafe.Slice(unsafe.StringData(s), len(s))
 }
+
+// frameBytes reports native frame storage while the caller owns the scratch.
+func (s *matchScratch) frameBytes() int { return int(C.p2l_scratch_frames(s.c)) }
