@@ -7,8 +7,8 @@ import (
 )
 
 // Regexp is a compiled pattern. It is safe for concurrent use by multiple
-// goroutines. Call Close to release backend resources. A finalizer acts
-// as a safety net.
+// goroutines. Call Close to release backend resources. Native
+// expressions also have a finalizer.
 type Regexp struct {
 	backend
 	pattern    string

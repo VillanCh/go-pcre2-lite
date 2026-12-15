@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Port the vendored PCRE2 10.47 compiler, Unicode tables and interpreter to
+  Go source for `CGO_ENABLED=0`. The backend name changes from `wasm` to
+  `go`. The cgo build continues to use the existing C implementation.
+- Remove the embedded WebAssembly module, wazero and Zig. Restore
+  `go 1.22` and a standard-library-only application build.
+- Share immutable compiled patterns and borrow subjects directly. The Go
+  port reduces startup cost but can be slower than v0.2.0 on repeated
+  matches. Both engines are checked against the same PCRE2 corpus and
+  compared directly for diagnostics, capture spans and global matches.
+
 ## [v0.2.0](https://github.com/VillanCh/go-pcre2-lite/compare/v0.1.7...v0.2.0) - 2026-12-15
 
 ### Performance

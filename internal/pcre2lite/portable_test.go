@@ -5,9 +5,10 @@ package pcre2lite
 import (
 	"strings"
 	"testing"
+	"unsafe"
 )
 
-func TestGuestCacheAndClose(t *testing.T) {
+func TestGoProgramLifetime(t *testing.T) {
 	var patterns []*Regexp
 	for i := 0; i < 80; i++ {
 		q := mustCompile(t, strings.Repeat("x", i+1), CompileOptions{UTF: true})
@@ -22,24 +23,9 @@ func TestGuestCacheAndClose(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	guests.Lock()
-	defer guests.Unlock()
-	if len(guests.idle) > maxIdleGuests || guests.idleBytes > maxIdleMemory {
-		t.Fatal("idle pool grew without bound")
-	}
-	for _, g := range guests.idle {
-		if len(g.programs) > 64 || g.callback != nil {
-			t.Fatal("unexpected retained state")
-		}
-		for _, r := range patterns {
-			if g.programs[r.key] != 0 {
-				t.Fatal("closed program still cached")
-			}
-		}
-	}
 }
 
-func TestGuestScanAfterGrowth(t *testing.T) {
+func TestGoScanLargeSubject(t *testing.T) {
 	re := mustCompile(t, "(?<x>汉)", CompileOptions{UTF: true})
 	input := []byte(strings.Repeat("a", 2<<20) + strings.Repeat("汉", 300))
 	got, e := re.FindAll(input, -1)
@@ -48,5 +34,69 @@ func TestGuestScanAfterGrowth(t *testing.T) {
 	}
 	if ok, e := re.MatchString("汉"); !ok || e != nil {
 		t.Fatal(ok, e)
+	}
+}
+
+func TestGoStorageLayout(t *testing.T) {
+	if Backend != "go" || unsafe.Sizeof(heapframe{}) != 136 || unsafe.Offsetof(heapframe{}.Feptr) != 80 ||
+		unsafe.Sizeof(pcre2_match_data_8{}) != 120 || unsafe.Offsetof(p2l_error{}.Foffset) != 8 ||
+		unsafe.Sizeof(p2l_regex{}) != 56 || unsafe.Sizeof(nativeSpan{}) != 16 ||
+		unsafe.Sizeof(match_block_8{}) != 272 || unsafe.Offsetof(pcre2_callout_block_8{}.Fcallout_flags) != 104 {
+		t.Fatalf("unexpected Go engine layout: heapframe=%d matchData=%d matchBlock=%d", unsafe.Sizeof(heapframe{}), unsafe.Sizeof(pcre2_match_data_8{}), unsafe.Sizeof(match_block_8{}))
+	}
+}
+
+func TestGoWorkerOwnership(t *testing.T) {
+	re := mustCompile(t, "^(a)+$", CompileOptions{})
+	w, err := re.borrow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer re.release(w)
+	for _, n := range []int{1, 8192, 3} {
+		input := []byte(strings.Repeat("a", n))
+		got, e := w.one(re.ptr, input, 0, 0, make([]nativeSpan, 2), nil)
+		if got != 2 || e != nil {
+			t.Fatal(n, got, e)
+		}
+		if size := p2l_scratch_frames(&w.TLS, w.scratch); size > 64<<10 {
+			t.Fatalf("kept %d frame bytes", size)
+		}
+		if w.sp != 0 || len(w.overflow) > 0 {
+			t.Fatal("unbalanced temporary storage")
+		}
+	}
+	w.callback = func(*CalloutBlock) int { return 1 }
+	w.unbind()
+	for _, block := range w.blocks[heapSlot:w.firstFree] {
+		if block != nil {
+			t.Fatal("retained a program block")
+		}
+	}
+	if w.blocks[inputSlot] != nil || w.blocks[outputSlot] != nil || w.callback != nil {
+		t.Fatal("retained call state")
+	}
+}
+
+func TestGoNestedFrames(t *testing.T) {
+	w := newWorker(0, 16)
+	parent := w.Alloc(16)
+	v := at[uint64](&w.TLS, parent)
+	*v = 17
+	child := w.Alloc(256)
+	*at[uint64](&w.TLS, child) = 19
+	*v++
+	w.Free(256)
+	if *at[uint64](&w.TLS, parent) != 18 {
+		t.Fatal("parent moved during nested allocation")
+	}
+	w.Free(16)
+	if w.sp != 0 || len(w.overflow) > 0 {
+		t.Fatal("unbalanced nested allocations")
+	}
+	re := mustCompile(t, strings.Repeat("(", 200)+"x"+strings.Repeat(")", 200), CompileOptions{})
+	m, e := re.Find([]byte("xx"), 0)
+	if e != nil || m == nil || m.GroupString(200) != "x" {
+		t.Fatal("nested captures", e)
 	}
 }

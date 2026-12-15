@@ -73,7 +73,7 @@ type Regexp struct {
 
 // A match keeps its original program alive, including the lookbehind plans
 // and name tables used by lazy group access and subsequent iterator fills.
-// Retired programs release their low-level regexps via their finalizers.
+// Retired programs are garbage collected. Native regexps have finalizers.
 type program struct {
 	pattern                string
 	matchLimit, depthLimit uint32
