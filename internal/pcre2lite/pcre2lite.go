@@ -7,14 +7,16 @@ import (
 )
 
 // Regexp is a compiled pattern. It is safe for concurrent use by multiple
-// goroutines. Call Close to release backend resources. A finalizer acts
-// as a safety net.
+// goroutines. Call Close to release backend resources. Native
+// expressions also have a finalizer.
 type Regexp struct {
 	backend
 	pattern    string
 	utf        bool
 	groupCount int // number of groups including group 0
 
+	// Small name tables need neither a hash table nor a reverse map.
+	smallNumbers   [4]uint16
 	nameToNumber   map[string]int
 	duplicateNames map[string][]int
 	numberToName   map[int]string
@@ -67,15 +69,17 @@ func (b *CalloutBlock) SetCapture(number, start, end int) bool {
 type CalloutFunc func(*CalloutBlock) int
 
 func (r *Regexp) readNames(table []byte, width, nc int) {
-	r.nameToNumber = make(map[string]int, nc)
-	r.numberToName = make(map[int]string, nc)
+	if nc > len(r.smallNumbers) {
+		r.nameToNumber = make(map[string]int, nc)
+		r.numberToName = make(map[int]string, nc)
+	}
 	r.orderedNames = make([]string, 0, nc)
 	for i := 0; i < nc; i++ {
 		entry := table[i*width : (i+1)*width]
 		num := int(entry[0])<<8 | int(entry[1])
 		raw := entry[2:]
 		name := string(raw[:bytes.IndexByte(raw, 0)])
-		if first, found := r.nameToNumber[name]; found {
+		if first, found := r.NamedGroupNumber(name); found {
 			if r.duplicateNames == nil {
 				r.duplicateNames = make(map[string][]int)
 			}
@@ -83,10 +87,14 @@ func (r *Regexp) readNames(table []byte, width, nc int) {
 				r.duplicateNames[name] = []int{first}
 			}
 			r.duplicateNames[name] = append(r.duplicateNames[name], num)
-		} else {
+		} else if r.nameToNumber != nil {
 			r.nameToNumber[name] = num
 		}
-		r.numberToName[num] = name
+		if r.numberToName != nil {
+			r.numberToName[num] = name
+		} else {
+			r.smallNumbers[i] = uint16(num)
+		}
 		r.orderedNames = append(r.orderedNames, name)
 	}
 }
@@ -229,6 +237,11 @@ func (r *Regexp) FindAll(input []byte, limit int) ([]Match, error) {
 		}
 		n, more, next, nextOpts, err := lease.read(start, opts, batch, 0)
 		if n > 0 {
+			if len(out) == 0 && more && limit < 0 {
+				if total := lease.atomCount(input); total > 0 {
+					out = make([]Match, 0, total)
+				}
+			}
 			out = growResults(out, n, next, len(input), limit, more)
 			backing := spansToGo(buf[:n*stride])
 			for base := 0; base < len(backing); base += stride {
@@ -262,6 +275,11 @@ func ValidUTFIndices(r *Regexp, dst [][2]int, input []byte, limit int) ([][2]int
 			batch = min(batch, limit-len(out))
 		}
 		n, more, next, nextOpts, err := lease.read(start, opts, batch, 1)
+		if len(out) == 0 && more && limit < 0 && cap(out) < len(input) {
+			if total := lease.atomCount(input); total > cap(out) {
+				out = make([][2]int, 0, total)
+			}
+		}
 		out = growResults(out, n, next, len(input), limit, more)
 		for _, span := range buf[:n] {
 			out = append(out, [2]int{int(span.start), int(span.end)})
@@ -406,12 +424,28 @@ func ParticipatingGroup(r *Regexp, name string, groups []Span, fallback int) int
 
 // NamedGroupNumber returns the first group number for a named group.
 func (r *Regexp) NamedGroupNumber(name string) (int, bool) {
+	if r.nameToNumber == nil {
+		for i, candidate := range r.orderedNames {
+			if name == candidate {
+				return int(r.smallNumbers[i]), true
+			}
+		}
+		return 0, false
+	}
 	n, ok := r.nameToNumber[name]
 	return n, ok
 }
 
 // NumberedGroupName returns the name of a numbered group, if it has one.
 func (r *Regexp) NumberedGroupName(num int) (string, bool) {
+	if r.numberToName == nil {
+		for i := len(r.orderedNames) - 1; i >= 0; i-- {
+			if num == int(r.smallNumbers[i]) {
+				return r.orderedNames[i], true
+			}
+		}
+		return "", false
+	}
 	s, ok := r.numberToName[num]
 	return s, ok
 }

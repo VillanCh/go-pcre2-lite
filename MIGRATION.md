@@ -15,22 +15,27 @@ The exported API (types, methods, `RegexOptions` constants, rune-based
 `Index`/`Length`) mirrors `regexp2`. Match positions are reported as **rune
 indices**, exactly like `regexp2`, even though the engine runs on UTF-8 bytes.
 
-## Choosing a backend in v0.2.0
+## Choosing a backend
 
-Both modes run the same embedded PCRE2 10.47 interpreter with PCRE2 JIT
-disabled. `CGO_ENABLED=1` selects the native C build. `CGO_ENABLED=0`
-selects the in-process WebAssembly build via the pure Go wazero runtime.
-The latter requires no external toolchain, shared library or subprocess.
-Read `regexp2.Backend` or `pcre2lite.Backend` for `"cgo"` or `"wasm"`.
-The Go module now requires Go 1.22.0 or newer and pins wazero v1.9.0.
-Only the portable backend imports it.
+Both builds follow the vendored PCRE2 10.47 8-bit compiler and interpreter,
+including Unicode data, match limits, byte mode, UTF mode and the local
+capture hook. JIT is disabled. Read `regexp2.Backend` or `pcre2lite.Backend`.
 
-Lookaround, backreferences, Unicode properties, match limits, byte mode and
-UTF mode use the same PCRE2 flags on both builds. The portable runtime pays
-a one-time initialization cost and copies each input into linear memory. A
-single guest has a 2 GiB limit including its engine, code and scratch.
-Oversized allocations can return `ErrNoMemory`. The native path is recommended
-for sustained CPU-bound matching. Both accept the same public APIs.
+- `CGO_ENABLED=1` selects `"cgo"` and continues to build the original C sources.
+- `CGO_ENABLED=0` selects `"go"`. This changes the backend identifier from
+  `"wasm"` in v0.2.0. Update any metrics or assertions that inspect it.
+  No runtime dependency, C compiler or build tag is required. The module
+  declares `go 1.22`. Run `go mod tidy` in the consuming module to remove
+  wazero if no other dependency needs it.
+
+The Go build uses a source translation with Go-owned storage. Compiled code
+is shared across concurrent calls. Interpreter calls borrow private workspaces.
+Input is read directly during matching. A single block (including a single
+subject) must be smaller than 4 GiB and fit a Go slice. Oversized requests
+return `ErrNoMemory`. For some compiled instruction sequences the Go backend
+can run directly without an interpreter workspace. Explicit limits and
+complex patterns such as backreferences use the full interpreter. Compare
+both builds with your own patterns, inputs and production limits.
 
 ## Upgrading existing callers
 

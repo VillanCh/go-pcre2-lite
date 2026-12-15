@@ -13,4 +13,6 @@ testdata/** -text
 
 # Binary assets.
 *.png binary
-*.wasm binary
+
+# The source is reproduced and compared byte-for-byte in CI.
+internal/pcre2lite/engine_generated.go linguist-generated=true

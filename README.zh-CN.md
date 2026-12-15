@@ -5,22 +5,22 @@
 
 在 Go 中使用 **PCRE2 10.47**，支持前后行断言、反向引用、命名组和可变长后行断言。原生和无 cgo 构建使用相同的 8 位解释器、Unicode 表和匹配限制，均关闭 PCRE2 JIT，无需安装系统 PCRE2。
 
-**v0.2.0** 新增独立记录批量匹配、可复用的字节区间缓冲和无 cgo 后端。单核测试中，每批 1,024 条预先分好边界的短记录，每 16 条命中 1 条。`MatchRecords` 每秒处理 **4,566 万条**，预编译逐条调用为 **998 万条**。数据准备成本与测试条件见[性能实测](#性能实测)。
+从 v0.3.0 开始，关闭 cgo 时使用纯 Go 移植版。v0.2.0 使用 WebAssembly。建议复用编译结果，通过 `MatchRecords` 或 `MatchBatch` 批量验证独立记录。两种后端的吞吐取决于表达式和输入分布。详见[性能实测](#性能实测)。
 
 ## 安装
 
 需要 Go 1.22 或更新版本。
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@v0.2.0
+go get github.com/VillanCh/go-pcre2-lite@v0.3.0
 ```
 
 | 构建方式 | 后端名称 | 运行条件 |
 |---|---|---|
 | `CGO_ENABLED=1` | `cgo` | 构建时需要 C99 编译器，PCRE2 源码随应用一起编译 |
-| `CGO_ENABLED=0` | `wasm` | 只需 Go。纯 Go 运行时 [wazero](https://github.com/tetratelabs/wazero) 在进程内执行已内嵌的 PCRE2 WebAssembly 模块 |
+| `CGO_ENABLED=0` | `go` | 只需 Go。编译器、解释器和 Unicode 表都从仓库中的 Go 源码直接构建。 |
 
-通过 `pcre2.Backend` 或 `regexp2.Backend` 查看当前后端，`pcre2.Version()` 返回引擎版本。无需子进程、外部 WebAssembly 运行时、PCRE2 动态库或自定义构建标签。
+通过 `pcre2.Backend` 或 `regexp2.Backend` 查看当前后端，`pcre2.Version()` 返回引擎版本。两种构建的 Go 依赖均只有标准库，无需虚拟机、动态库或自定义构建标签。
 
 ## 选择接口
 
@@ -106,35 +106,47 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 
 - 表达式编译一次即可跨 goroutine 共享。每个迭代器及其结果链包含可变扫描状态，应由单个 goroutine 使用。
 - `SetMatchLimits` 和 `UnmarshalText` 成功时整体切换配置。已有扫描和按需读取的捕获继续使用原版本。重复设置相同限制不重编译。
-- 所有扫描结束后调用 `Close()` 显式释放当前程序和静态断言。重复调用安全。旧版本在不再被引用后由 finalizer 回收。
+- 所有扫描结束后调用 `Close()` 显式释放当前程序和静态断言。重复调用安全。旧程序由垃圾回收器回收，原生表达式另有 finalizer 释放 C 资源。
 - `MatchLimit` 和 `DepthLimit` 限制每次 PCRE2 匹配的工作量。零使用库默认值。应显式处理 `ErrMatchLimit` 和 `ErrDepthLimit`，并独立控制输入长度及批量数量。一次扫描的总时长不受单次匹配限制保证。
 - 原生后端每条表达式最多保留 16 个工作区，每个空闲工作区的回溯帧上限为 64 KiB。短输入复制到用后清零的 C 缓冲区，长输入和回调仅在调用期间借用原始字节。
-- 无 cgo 后端首次编译时初始化运行时，输入会复制到隔离的线性内存。每个实例的总地址空间预算为 2 GiB，包含引擎和临时空间。过大输入可能返回 `ErrNoMemory`。进程最多缓存 16 个空闲实例，空闲线性内存合计上限为 48 MiB，每个实例最多缓存 64 条表达式。这些上限不包含在途调用和运行时机器码。
+- 纯 Go 后端跨 goroutine 共享编译结果，直接读取输入。工作区归还前清除输入和程序引用，最多保留 64 KiB 回溯帧。每个存储块和单条输入都必须小于 4 GiB 且能放入 Go 切片，过大时返回 `ErrNoMemory`。
 
 ## 性能实测
 
 Apple M1 Ultra、macOS 15.7.4 arm64、Go 1.22.12，单核运行。每轮 300 ms，取 5 轮中位数。输入和结果缓冲均提前准备。批量场景使用 UTF 模式 `^(?:x+|汉+)$`，每批 1,024 条记录。混合输入每 8 条中有一条长 1,024 字节。
 
-| 原生吞吐，万条/秒 | 预编译逐条 | MatchBatch | MatchRecords |
-|---|---:|---:|---:|
-| 短记录全命中 | 716 | 1,337 | 1,469 |
-| 每 16 条命中 1 条 | 998 | 2,885 | 4,566 |
-| 长短混合 | 388 | 490 | 572 |
-| token 后行断言，每 8 条命中 1 条 | 427 | 554 | 614 |
+| 吞吐，万条/秒 | 后端 | 预编译逐条 | MatchBatch | MatchRecords |
+|---|---|---:|---:|---:|
+| 短记录全命中 | cgo | 729 | 1,370 | 1,595 |
+| 短记录全命中 | 纯 Go | 3,021 | 3,190 | 3,162 |
+| 每 16 条命中 1 条 | cgo | 1,015 | 3,004 | 4,685 |
+| 每 16 条命中 1 条 | 纯 Go | 3,590 | 3,867 | 3,849 |
+| 长短混合 | cgo | 390 | 485 | 569 |
+| 长短混合 | 纯 Go | 1,705 | 1,771 | 1,733 |
+| token 后行断言，每 8 条命中 1 条 | cgo | 425 | 561 | 617 |
+| token 后行断言，每 8 条命中 1 条 | 纯 Go | 1,722 | 1,890 | 1,789 |
 
-短记录场景中，三条路径每批分别跨越 cgo 边界 1,024 次、16 次和 1 次。复用输出后，三者稳定运行时均为零 Go 堆分配。专门拼接连续缓冲区会引入额外复制，建议按上游实际数据布局选择接口。
+短记录场景中，原生后端的三条路径每批分别跨越 cgo 边界 1,024 次、16 次和 1 次。复用输出后，两种后端的三种接口在稳定运行时均为零 Go 堆分配。专门拼接连续缓冲区会引入额外复制。
 
-| 场景 | 原生 | 无 cgo |
+| 场景 | cgo | 纯 Go |
 |---|---:|---:|
-| 1,024 条稀疏命中 MatchRecords | 4,566 万条/秒 | 1,886 万条/秒 |
-| 1,024 条长短混合 MatchRecords | 572 万条/秒 | 156 万条/秒 |
-| 3 万条 UTF 结果 FindAll | 1.82 ms | 4.18 ms |
-| 48 万条 UTF 结果 FindAll | 38.53 ms | 77.27 ms |
+| 编译并关闭命名键值对 | 1,389 ns | 4,243 ns |
+| 复用键值对，短输入命中 | 165 ns | 52 ns |
+| 同一输入，匹配上限为 10,000 | 166 ns | 325 ns |
+| Unicode 属性匹配 | 161 ns | 259 ns |
+| 递归匹配 | 324 ns | 955 ns |
+| 3 万条 UTF 结果 FindAll | 1.77 ms | 0.63 ms |
+| 48 万条 UTF 结果 FindAll | 37.02 ms | 6.70 ms |
+| 连续缓冲区 token 索引，复用输出 | 259.7 µs | 47.7 µs |
+
+[纯 Go 快速路径](internal/pcre2lite/direct.go) 在编译后读取 PCRE2 指令，直接执行部分字面量、字符类、占有式重复和断言。反向引用、递归、显式资源上限、回调和未覆盖的指令都走完整 Go 解释器。设置匹配上限会改变执行路径，建议按生产环境的实际配置测试。
+
+键值对使用 `(?<key>[a-z]+)=(?<val>[0-9]+)` 匹配 `foo=123`。UTF 扫描使用 `.` 匹配重复的 ASCII 字节。单个字面量或点号的无限制扫描可以先计数再分配结果切片。48 万条结果的纯 Go 测试累计分配约 30.7 MB，捕获区仍按小批次分配。
 
 设定 `CGO_ENABLED` 后可分别复测两种后端。
 
 ```sh
-go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
+go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```
 
@@ -145,13 +157,13 @@ CGO_ENABLED=1 go test ./...
 CGO_ENABLED=1 go test -race ./...
 CGO_ENABLED=0 go test ./...
 tools/verify-generated/verify.sh
-ZIG=/path/to/zig tools/wasm/build.sh
+tools/gopcre/compare.sh
 ```
 
 两种构建均执行相同的行为测试和 PCRE2 10.47 官方语料检查，包含 931 条字节和 1,504 条 UTF 首次匹配用例。因可变长后行断言上限从 255 提高到 65,535，保留一条明确的编译差异。ECMAScript 回调仅操作捕获副本，由[带版本检查的解释器补丁](tools/generate-pcre2lite/capture-10.47.patch)在回调成功后提交变更。
 
-维护者使用 `tools/generate-pcre2lite/generate.sh` 重新生成 C 源码，再用 Zig 0.14.1 构建内嵌模块。CI 验证上游压缩包校验和并逐字节比较重新生成的文件。应用开发者直接使用已提交的模块即可。
+[Go 源码生成器](tools/gopcre/generate.sh) 通过 ccgo/v4 v4.32.5 转换同一套含捕获补丁的 PCRE2 源码，将函数指针改成直接调用，将地址改成 Go 切片的块号和偏移。[Go 存储实现](internal/pcre2lite/storage.go) 管理缓冲区，通过 `unsafe` 在边界检查后访问不含指针的结构体。只有重新生成源码时才需要 Python 3 和 ccgo 工具链（CI 使用 Go 1.25.10）。CI 逐字节校验生成结果。应用构建只要求 Go 1.22 或更新版本。
 
 ## 许可
 
-PCRE2、wazero、Zig 和 WASI libc 的许可信息见[第三方声明](THIRD_PARTY_LICENSES/)。仓库目前尚未为项目原创的 Go 代码和封装代码指定独立许可证。
+PCRE2 的许可信息见[第三方声明](THIRD_PARTY_LICENSES/)。仓库目前尚未为项目原创的 Go 代码和封装代码指定独立许可证。

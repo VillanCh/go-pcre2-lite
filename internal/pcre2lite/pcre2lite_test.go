@@ -266,3 +266,32 @@ func TestCalloutCanSetCaptureForLaterBackreference(t *testing.T) {
 		t.Fatalf("unexpected match: %#v", m)
 	}
 }
+
+func TestSmallAndLargeNameTables(t *testing.T) {
+	for _, pattern := range []string{
+		"(?<z>z)(a)(?<b>b)(?<c>c)(?<d>d)",
+		"(?<z>z)(a)(?<b>b)(?<c>c)(?<d>d)(?<e>e)",
+		"(?J)(?<z>z)(a)(?<b>b)(?<z>c)",
+		"(?J)(?<z>z)(a)(?<b>b)(?<z>c)(?<d>d)(?<e>e)",
+	} {
+		r := mustCompile(t, pattern, CompileOptions{})
+		if i, ok := r.NamedGroupNumber("z"); !ok || i != 1 {
+			t.Fatalf("%q z = %d, %v", pattern, i, ok)
+		}
+		if i, ok := r.NamedGroupNumber("b"); !ok || i != 3 {
+			t.Fatalf("%q b = %d, %v", pattern, i, ok)
+		}
+		if _, ok := r.NumberedGroupName(2); ok {
+			t.Fatal("unnamed group")
+		}
+		if _, ok := r.NamedGroupNumber("missing"); ok {
+			t.Fatal("nonexistent name")
+		}
+		for _, name := range r.OrderedNames() {
+			id, ok := r.NamedGroupNumber(name)
+			if n, found := r.NumberedGroupName(id); !ok || !found || n != name {
+				t.Fatalf("%q: %q -> %d -> %q", pattern, name, id, n)
+			}
+		}
+	}
+}

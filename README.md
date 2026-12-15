@@ -5,22 +5,22 @@
 
 Run **PCRE2 10.47** in Go with or without cgo. Both builds use the same 8-bit interpreter, Unicode tables and match limits. The library supports lookaround, backreferences, named captures and variable-length lookbehind. It ships without PCRE2 JIT and needs no system PCRE2 installation.
 
-**v0.2.0** adds independent record batches, reusable byte indices and a portable backend. In a single-core benchmark of 1,024 already-framed short records with one hit in 16, `MatchRecords` handled **45.66 million records/s**, compared with **9.98 million/s** for a precompiled loop. See [measurements](#measurements) for the workload and trade-offs.
+Since v0.3.0, builds with cgo disabled use a pure Go port of PCRE2. v0.2.0 used WebAssembly. For independent records, reuse a compiled pattern with `MatchRecords` or `MatchBatch`. The faster backend depends on the pattern and input. See [measurements](#measurements).
 
 ## Install
 
 Go 1.22 or newer is required.
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@v0.2.0
+go get github.com/VillanCh/go-pcre2-lite@v0.3.0
 ```
 
 | Build | Backend | What the application needs |
 |---|---|---|
 | `CGO_ENABLED=1` | `cgo` | A C99 compiler at build time. The vendored interpreter is linked into the application. |
-| `CGO_ENABLED=0` | `wasm` | Go alone. The pure Go [wazero](https://github.com/tetratelabs/wazero) runtime executes the embedded PCRE2 WebAssembly module in process. |
+| `CGO_ENABLED=0` | `go` | Go alone. The compiler, interpreter and Unicode tables are built directly from committed Go source. |
 
-Read `pcre2.Backend` or `regexp2.Backend` to identify the selected build. `pcre2.Version()` includes the engine version. No subprocess, external WebAssembly runtime, shared PCRE2 library or custom build tag is required.
+Read `pcre2.Backend` or `regexp2.Backend` to identify the selected build. `pcre2.Version()` includes the engine version. Both builds use only the Go standard library as Go dependencies. No VM, shared library or custom build tag is required.
 
 ## Pick an API
 
@@ -106,35 +106,47 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 
 - Compile once and share the expression across goroutines. A match and its iterator hold mutable scan state. Use them from one goroutine at a time.
 - `SetMatchLimits` and `UnmarshalText` publish a complete new program on success. Existing scans and lazy captures keep the previous program. Setting identical limits does no compilation.
-- Call `Close()` after scans finish. It is idempotent. The adapter closes current static assertions too. Finalizers reclaim retired programs when their last users disappear.
+- Call `Close()` after scans finish. It is idempotent. The adapter closes current static assertions too. Retired programs are garbage collected. Native regexps also have finalizers.
 - `MatchLimit` and `DepthLimit` bound PCRE2 work per match. Zero selects the library default. Handle `ErrMatchLimit` and `ErrDepthLimit` explicitly. Budgets do not impose a deadline on a whole scan. Bound input length and record count separately.
 - Native matching caches at most 16 workspaces per expression, with up to 64 KiB of idle backtracking frames each. Small subjects use cleared C-owned storage. Long subjects and callbacks borrow bytes only for the duration of a call.
-- The portable build initializes the runtime on first compilation and copies inputs into isolated linear memory. Each instance has a 2 GiB address-space budget including engine and scratch. Oversized inputs can return `ErrNoMemory`. The process keeps at most 16 idle instances, 48 MiB of idle guest linear memory in total, and 64 compiled programs per instance. These bounds exclude active calls and runtime code.
+- The Go build shares compiled code across goroutines and reads the original subject. A worker drops all input and program bindings before reuse and retains at most 64 KiB of backtracking frames. A single block or subject must fit in a Go slice and be smaller than 4 GiB. Larger requests return `ErrNoMemory`.
 
 ## Measurements
 
 Apple M1 Ultra, macOS 15.7.4 arm64, Go 1.22.12, one CPU. Median of five 300 ms runs. Input buffers and result storage were prepared before timing. The batch benchmark uses `^(?:x+|汉+)$` in UTF mode. Each batch contains 1,024 records. The mixed case uses one 1,024-byte record per eight records.
 
-| Native throughput, million records/s | Precompiled loop | MatchBatch | MatchRecords |
-|---|---:|---:|---:|
-| All short records match | 7.16 | 13.37 | 14.69 |
-| One match in 16 | 9.98 | 28.85 | 45.66 |
-| Mixed lengths | 3.88 | 4.90 | 5.72 |
-| Lookbehind token verifier, one hit in eight | 4.27 | 5.54 | 6.14 |
+| Throughput, million records/s | Backend | Precompiled loop | MatchBatch | MatchRecords |
+|---|---|---:|---:|---:|
+| All short records match | cgo | 7.29 | 13.70 | 15.95 |
+| All short records match | Go | 30.21 | 31.90 | 31.62 |
+| One match in 16 | cgo | 10.15 | 30.04 | 46.85 |
+| One match in 16 | Go | 35.90 | 38.67 | 38.49 |
+| Mixed lengths | cgo | 3.90 | 4.85 | 5.69 |
+| Mixed lengths | Go | 17.05 | 17.71 | 17.33 |
+| Token lookbehind, one hit in eight | cgo | 4.25 | 5.61 | 6.17 |
+| Token lookbehind, one hit in eight | Go | 17.22 | 18.90 | 17.89 |
 
-On the short cases, the three paths used 1,024, 16 and 1 cgo calls per batch respectively. All three measured zero steady-state Go heap allocations with reused output. Building a contiguous buffer solely for batching adds a copy, so measure against your existing data layout.
+For these short records, the native loop, batch and records calls made 1,024, 16 and 1 cgo calls per batch respectively. With reused output all three APIs measured zero steady-state Go heap allocations on both backends. Preparing a contiguous buffer solely for batching adds a copy.
 
-| Workload | Native | Portable |
+| Workload | cgo | Pure Go |
 |---|---:|---:|
-| 1,024 sparse records via MatchRecords | 45.66 M/s | 18.86 M/s |
-| 1,024 mixed records via MatchRecords | 5.72 M/s | 1.56 M/s |
-| 30,000 UTF results via FindAll | 1.82 ms | 4.18 ms |
-| 480,000 UTF results via FindAll | 38.53 ms | 77.27 ms |
+| Compile and close a named pair | 1,389 ns | 4,243 ns |
+| Reuse the pair for a short hit | 165 ns | 52 ns |
+| Same hit with a match limit of 10,000 | 166 ns | 325 ns |
+| Unicode property match | 161 ns | 259 ns |
+| Recursive match | 324 ns | 955 ns |
+| 30,000 UTF results via FindAll | 1.77 ms | 0.63 ms |
+| 480,000 UTF results via FindAll | 37.02 ms | 6.70 ms |
+| Token indices in the full buffer, reused output | 259.7 µs | 47.7 µs |
+
+The [Go fast path](internal/pcre2lite/direct.go) reads PCRE2 bytecode after compilation. It handles a bounded set of literals, classes, possessive runs and assertions. Backreferences, recursion, explicit resource limits, callbacks and unsupported instructions go through the full Go interpreter. The table shows why a speedup on a short hit does not predict performance for a pattern with a limit.
+
+The pair is `(?<key>[a-z]+)=(?<val>[0-9]+)` on `foo=123`. The UTF scan matches `.` against repeated ASCII bytes. For unlimited scans of a single literal or dot, Go can count the results before allocating the output slice. At 480,000 results this run allocated 30.7 MB on the Go heap. The capture buffers remain in small chunks.
 
 Reproduce the batch and scan measurements with either value of `CGO_ENABLED`.
 
 ```sh
-go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
+go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```
 
@@ -145,13 +157,13 @@ CGO_ENABLED=1 go test ./...
 CGO_ENABLED=1 go test -race ./...
 CGO_ENABLED=0 go test ./...
 tools/verify-generated/verify.sh
-ZIG=/path/to/zig tools/wasm/build.sh
+tools/gopcre/compare.sh
 ```
 
 Both builds run the same golden tests and PCRE2 10.47 corpus checks for 931 byte and 1,504 UTF first-match cases. One compile difference is pinned because this library raises the variable-length lookbehind bound from 255 to 65,535. The ECMAScript bridge stages capture updates privately. A version-checked [interpreter patch](tools/generate-pcre2lite/capture-10.47.patch) commits successful updates after the read-only callback.
 
-Maintainers regenerate the C sources with `tools/generate-pcre2lite/generate.sh`, then rebuild the embedded module with Zig 0.14.1. CI verifies the upstream archive checksum and compares regenerated files byte for byte. Downstream builds use the committed module.
+The [Go port generator](tools/gopcre/generate.sh) translates the same vendored sources, including the capture patch, with ccgo/v4 v4.32.5. It replaces C function pointers with direct calls and maps references to Go slice offsets. [Go storage](internal/pcre2lite/storage.go) owns the buffers and uses `unsafe` for checked, pointer-free struct views. Only regeneration requires Python 3 and the ccgo toolchain (Go 1.25.10 in CI). CI compares regenerated sources byte for byte. Application builds use Go 1.22 or newer.
 
 ## Licenses
 
-See [third-party notices](THIRD_PARTY_LICENSES/) for PCRE2, wazero, Zig and WASI libc. The repository does not currently specify a separate license for the original Go and wrapper code.
+See [third-party notices](THIRD_PARTY_LICENSES/) for PCRE2. The repository does not currently specify a separate license for the original Go and wrapper code.

@@ -2,7 +2,7 @@ package regexp2
 
 import lib "github.com/VillanCh/go-pcre2-lite/internal/pcre2lite"
 
-// Backend identifies the selected execution path, "cgo" or "wasm".
+// Backend identifies the selected execution path, "cgo" or "go".
 const Backend = lib.Backend
 
 // MatchBatch is the independent-record form of MatchBytes. The result reuses

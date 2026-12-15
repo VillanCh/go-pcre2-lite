@@ -10,13 +10,13 @@
 // This root package re-exports the low-level API. For a drop-in regexp2
 // replacement, use the sibling package .../go-pcre2-lite/regexp2.
 //
-// With cgo disabled, a pure Go WebAssembly runtime executes the embedded
-// interpreter. All offsets are byte offsets.
+// With cgo disabled, a Go source port of the same compiler and interpreter
+// runs directly in the application. All offsets are byte offsets.
 package pcre2lite
 
 import lib "github.com/VillanCh/go-pcre2-lite/internal/pcre2lite"
 
-// Backend identifies the selected execution path, "cgo" or "wasm".
+// Backend identifies the selected execution path, "cgo" or "go".
 const Backend = lib.Backend
 
 // Core types shared by both backends.

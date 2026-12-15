@@ -36,6 +36,8 @@ jobs:
         shell: bash
         run: |
           test "$(git ls-files 'go.mod')" = "go.mod"
+          test "$(go list -m all)" = "github.com/VillanCh/go-pcre2-lite"
+          test -z "$(git ls-files '*.wasm')"
           if git grep -n '"github.com/dlclark/regexp2' -- '*.go'; then
             echo 'dlclark/regexp2 import found'
             exit 1
@@ -124,6 +126,8 @@ jobs:
     env:
       CGO_ENABLED: "0"
       CC: /no-c-compiler
+      GOTOOLCHAIN: local
+      GOPROXY: "off"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -140,15 +144,50 @@ jobs:
           GOOS=linux GOARCH=arm64 go build ./...
           GOOS=windows GOARCH=amd64 go build ./...
 
-  generated:
-    name: Verify PCRE2 source and WebAssembly
+  parity:
+    name: PCRE2 parity and pure Go race detection
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: tools/gopcre/compare.sh
+      - name: Exercise the Go interpreter with the race detector
+        working-directory: internal/pcre2lite
+        run: |
+          # Go's race detector requires cgo. Select precisely the files
+          # from the no-cgo build, then pass those files to the race build.
+          files=$(CGO_ENABLED=0 go list -f '{{join .GoFiles " "}} {{join .TestGoFiles " "}}')
+          CGO_ENABLED=1 go test -race -count=1 $files
+
+  portable32:
+    name: Pure Go / linux / 386
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: GOARCH=386 go test -short -count=1 ./...
+
+  generated:
+    name: Verify PCRE2 sources and the Go port
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.10"
+          cache: false
       - name: Verify PCRE2 and the private capture hook
         run: tools/verify-generated/verify.sh
-      - name: Reproduce the embedded module with Zig 0.14.1
+      - name: Reproduce the Go source
         run: |
-          python3 -m pip install --target "$RUNNER_TEMP/zig" --only-binary=:all: --no-deps --require-hashes -r tools/wasm/requirements-linux-x86_64.txt
-          ZIG="$RUNNER_TEMP/zig/ziglang/zig" tools/wasm/build.sh "$RUNNER_TEMP/pcre2.wasm"
-          cmp "$RUNNER_TEMP/pcre2.wasm" internal/pcre2lite/pcre2.wasm
+          GOBIN="$RUNNER_TEMP/bin" go install modernc.org/ccgo/v4@v4.32.5
+          PATH="$RUNNER_TEMP/bin:$PATH" tools/gopcre/generate.sh "$RUNNER_TEMP/engine.go"
+          cmp "$RUNNER_TEMP/engine.go" internal/pcre2lite/engine_generated.go
