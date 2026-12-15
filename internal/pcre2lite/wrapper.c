@@ -513,7 +513,7 @@ int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,
         }
         count++;
 
-        if (index_only && ov[0] == ov[1]) {
+        if (index_only == 1 && ov[0] == ov[1]) {
             if (ov[1] == subject_len) break;
             pos = ov[1] + 1;
             while (utf && pos < subject_len && (subj[pos] & 0xc0) == 0x80) pos++;

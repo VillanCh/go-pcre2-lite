@@ -12,7 +12,7 @@ Since v0.3.0, builds with cgo disabled use a pure Go port of PCRE2. v0.2.0 used 
 Go 1.22 or newer is required.
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@v0.3.0
+go get github.com/VillanCh/go-pcre2-lite@v0.3.1
 ```
 
 | Build | Backend | What the application needs |
@@ -28,6 +28,8 @@ Read `pcre2.Backend` or `regexp2.Backend` to identify the selected build. `pcre2
 |---|---|
 | Test a string or byte slice | `MatchString`, low-level `Match`, or compatibility `MatchBytes` |
 | Search one subject with captures | Low-level `Find`, `FindAll` or `NewIter` |
+| Reuse capture storage for one hit | Low-level `FindInto(dst, input, start)` |
+| Collect only whole-match offsets or a count | Low-level `FindAllIndexInto(dst, input, limit)` or `Count(input, limit)` |
 | Test independent slices | `MatchBatch(dst, records)` in either package |
 | Test records in a contiguous buffer | `MatchRecords(dst, data, ends)` in either package |
 | Retrieve byte spans from one subject | `regexp2.Regexp.FindAllByteIndex` or `FindAllByteIndexInto` on a compiled expression |
@@ -84,7 +86,37 @@ if err := it.Err(); err != nil {
 
 Low-level spans are half-open **byte** offsets. Unset groups use `SpanUnset`. Captured bytes alias the input, which must remain unchanged through iteration and while reading results. Public UTF iterators take a private snapshot on first refill to protect subsequent validation. `FindAll` validates once per scan and preserves PCRE2's global empty-match advancement. A positive limit bounds prefetch, zero returns no matches, and a negative limit requests all. Errors preserve completed matches.
 
-### regexp2 adapter
+### Reuse result storage
+
+The low-level package adds three methods in v0.3.1. Pick the call that returns the data you need. Each call in this example performs its own search.
+
+```go
+re := pcre2.MustCompile(`([a-z]+)=([0-9]+)`, pcre2.CompileOptions{})
+defer re.Close()
+input := []byte("x=1 y=22")
+groups := make([]pcre2.Span, 0, 3)
+indices := make([][2]int, 0, 2)
+
+groups, err := re.FindInto(groups, input, 0)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(groups) // [{0 3} {0 1} {2 3}]
+indices, err = re.FindAllIndexInto(indices, input, -1)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(indices) // [[0 3] [4 8]]
+n, err := re.Count(input, -1)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(n) // 2
+```
+
+Both `Into` methods write from `dst[:0]`. Keep the returned slice for the next call and give each goroutine its own buffer. These offsets do not retain the subject. `FindInto` returns zero spans on a miss or error. `Count` and `FindAllIndexInto` follow the limits, partial results on error and empty-match retry of `FindAll`. For example, `(?:|x)` on `x` returns three matches, `[0,0)`, `[0,1)` and `[1,1)`.
+
+## regexp2 adapter
 
 ```go
 import regexp2 "github.com/VillanCh/go-pcre2-lite/regexp2"
@@ -109,9 +141,17 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 - Call `Close()` after scans finish. It is idempotent. The adapter closes current static assertions too. Retired programs are garbage collected. Native regexps also have finalizers.
 - `MatchLimit` and `DepthLimit` bound PCRE2 work per match. Zero selects the library default. Handle `ErrMatchLimit` and `ErrDepthLimit` explicitly. Budgets do not impose a deadline on a whole scan. Bound input length and record count separately.
 - Native matching caches at most 16 workspaces per expression, with up to 64 KiB of idle backtracking frames each. Small subjects use cleared C-owned storage. Long subjects and callbacks borrow bytes only for the duration of a call.
-- The Go build shares compiled code across goroutines and reads the original subject. A worker drops all input and program bindings before reuse and retains at most 64 KiB of backtracking frames. A single block or subject must fit in a Go slice and be smaller than 4 GiB. Larger requests return `ErrNoMemory`.
+- The Go build shares compiled code across goroutines and reads the original subject. A worker drops all input and program bindings before reuse and retains at most 64 KiB of backtracking frames. A separate `sync.Pool` can reuse larger buffers for deep matches. Each pooled buffer is at most 2.5 MiB. Concurrent calls may use several buffers and GC can discard them at any time. A single block or subject must fit in a Go slice and be smaller than 4 GiB. Larger requests return `ErrNoMemory`.
 
 ## Measurements
+
+### Allocation costs in v0.3.1
+
+On Apple M1 Ultra with Go 1.22.12 and one CPU, alternating two precompiled patterns with a match limit and different capture counts used 42,433 Go heap bytes in six allocations per pair in v0.3.0. The warmed Go backend used zero in v0.3.1. For the named pair below, both backends used 96 bytes per `Find` call and measured zero with a sufficiently sized `FindInto` buffer.
+
+On a 64-bit system, 480,000 whole-match offsets occupy 7.68 MB in a `[][2]int`. Reuse that buffer across scans, or use `Count` to avoid storing those offsets. Go allocation figures exclude prepared result buffers and C allocations. Measure process peak memory separately.
+
+### Throughput and timing in v0.3.0
 
 Apple M1 Ultra, macOS 15.7.4 arm64, Go 1.22.12, one CPU. Median of five 300 ms runs. Input buffers and result storage were prepared before timing. The batch benchmark uses `^(?:x+|汉+)$` in UTF mode. Each batch contains 1,024 records. The mixed case uses one 1,024-byte record per eight records.
 
@@ -146,6 +186,7 @@ The pair is `(?<key>[a-z]+)=(?<val>[0-9]+)` on `foo=123`. The UTF scan matches `
 Reproduce the batch and scan measurements with either value of `CGO_ENABLED`.
 
 ```sh
+go test -run '^$' -bench '^(BenchmarkReuse|BenchmarkAlternateCaptures)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```

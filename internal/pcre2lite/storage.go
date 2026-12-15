@@ -31,12 +31,16 @@ var staticBlocks [staticEnd][]byte
 // TLS holds the active bindings of one match or compile operation. Nested
 // ECMAScript assertions borrow a different worker, including on reentry.
 type TLS struct {
-	blocks    [][]byte
-	stack     []byte
-	sp        int
-	callback  CalloutFunc
-	firstFree int
-	overflow  []uint64
+	blocks        [][]byte
+	stack         []byte
+	sp            int
+	callback      CalloutFunc
+	firstFree     int
+	overflow      []uint64
+	smallFrames   []byte
+	spill         *frameBuffer
+	heapLimit     uint32
+	groupCapacity int
 }
 
 // blockOf and at only operate on pointer-free PCRE2 structs, numeric tables
@@ -177,14 +181,34 @@ func begin_match(t *TLS, regex, scratch, subject, length uint64) uint64 {
 	}
 	s := at[p2l_scratch](t, scratch)
 	if s.Fmd == 0 {
-		s.Fmd = pcre2_match_data_create_from_pattern_8(t, at[p2l_regex](t, regex).Fcode, 0)
+		// The previous search may have discarded oversized match data.
+		// Recreate the full capacity promised by this worker, even if
+		// the current pattern needs fewer captures.
+		s.Fmd = pcre2_match_data_create_8(t, uint32(t.groupCapacity), at[p2l_regex](t, regex).Fcode)
+	}
+	// Match data is shared between patterns. A smaller (*LIMIT_HEAP)
+	// must not inherit a previous pattern's larger logical vector.
+	if t.heapLimit != ^uint32(0) && s.Fmd != 0 {
+		m := at[pcre2_match_data_8](t, s.Fmd)
+		if m.Fheapframes_size > uint64(t.heapLimit)*1024 {
+			free(t, m.Fheapframes)
+			m.Fheapframes, m.Fheapframes_size = 0, 0
+		}
 	}
 	return s.Fmd
 }
 
 func end_match(t *TLS, scratch, md, length uint64) {
+	if t.spill != nil {
+		m := at[pcre2_match_data_8](t, md)
+		t.blocks[m.Fheapframes>>32] = t.smallFrames
+		m.Fheapframes_size = uint64(len(t.smallFrames))
+		t.smallFrames = nil
+		putFrames(t.spill)
+		t.spill = nil
+	}
 	if scratch != 0 {
-		if p2l_scratch_frames(t, scratch) <= 64<<10 {
+		if p2l_scratch_frames(t, scratch) <= smallFrameLimit {
 			return
 		}
 		at[p2l_scratch](t, scratch).Fmd = 0

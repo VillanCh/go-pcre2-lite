@@ -257,7 +257,7 @@ func (l scanLease) read(start int, opts MatchOption, maxMatches, indexOnly int) 
 // so that Close blocks until all in-flight matches complete. The per-call C
 // out-parameters (error and span count) live inside the pooled scratch so the
 // boolean path performs zero Go heap allocations.
-func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, capture bool) ([]Span, int, error) {
+func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, capture bool, dst []Span) ([]Span, int, error) {
 	ms, borrowErr := r.borrow()
 	if borrowErr != nil {
 		return nil, 0, borrowErr
@@ -286,7 +286,7 @@ func (r *Regexp) runMatch(subject []byte, start int, opts MatchOption, capture b
 	}
 	var groups []Span
 	if capture && rc > 0 {
-		groups = spansToGo(ms.spans)
+		groups = copySpans(dst, ms.spans)
 	}
 	if len(ms.spans) > batchBytes/int(C.sizeof_p2l_span) {
 		ms.spans = nil

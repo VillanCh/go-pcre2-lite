@@ -19,10 +19,11 @@ type nativeSpan struct{ start, end nativeSize }
 func Version() string { return "PCRE2-Lite (PCRE2 10.47, 8-bit, JIT disabled, Go)" }
 
 type backend struct {
-	mu     sync.RWMutex
-	ptr    uint64
-	code   [][]byte
-	direct atomic.Pointer[directProgram]
+	mu        sync.RWMutex
+	ptr       uint64
+	code      [][]byte
+	direct    atomic.Pointer[directProgram]
+	heapLimit uint32
 }
 
 type response struct {
@@ -39,7 +40,6 @@ type worker struct {
 	result  response
 	scratch uint64
 	spans   []nativeSpan
-	groups  int
 }
 
 func newWorker(reserve, stackBytes int) *worker {
@@ -116,6 +116,7 @@ func Compile(pattern string, opts CompileOptions) (*Regexp, error) {
 	}
 	r := &Regexp{pattern: pattern, utf: info.Futf != 0, groupCount: int(info.Fgroups)}
 	r.ptr = info.Fregex
+	r.heapLimit = at[pcre2_real_code_8](&w.TLS, at[p2l_regex](&w.TLS, r.ptr).Fcode).Flimit_heap
 	r.direct.Store(decodeDirect(w, r.ptr, opts, r.utf))
 	blocks := w.blocks[heapSlot:]
 	for len(blocks) > 0 && blocks[len(blocks)-1] == nil {
@@ -158,12 +159,15 @@ func (r *Regexp) borrow() (*worker, error) {
 		w = newWorker(len(r.code), 4096)
 	}
 	copy(w.blocks[heapSlot:], r.code)
-	if w.groups != r.groupCount {
+	w.heapLimit = r.heapLimit
+	// PCRE2 accepts any ovector large enough for the current pattern.
+	// The wrapper exports only this pattern's capture_count+1 pairs.
+	if w.groupCapacity < r.groupCount {
 		if w.scratch != 0 {
 			p2l_scratch_free(&w.TLS, w.scratch)
 		}
 		w.scratch = p2l_scratch_new(&w.TLS, r.ptr)
-		w.groups = r.groupCount
+		w.groupCapacity = r.groupCount
 	}
 	return w, nil
 }
@@ -177,7 +181,7 @@ func (w *worker) unbind() {
 
 func (r *Regexp) release(w *worker) {
 	w.unbind()
-	if w.firstFree == heapSlot+reservedCodeBlocks && w.groups <= 1024 {
+	if w.firstFree == heapSlot+reservedCodeBlocks && w.groupCapacity <= 1024 {
 		workerCache.Put(w)
 	}
 	r.mu.RUnlock()
@@ -188,7 +192,7 @@ func (w *worker) bind(input []byte, spans []nativeSpan) {
 	w.blocks[outputSlot] = unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(spans))), len(spans)*16)
 }
 
-func (r *Regexp) runMatch(input []byte, start int, opts MatchOption, capture bool) ([]Span, int, error) {
+func (r *Regexp) runMatch(input []byte, start int, opts MatchOption, capture bool, dst []Span) ([]Span, int, error) {
 	// The immutable plan owns its bytecode slices. A concurrent Close
 	// prevents new calls but cannot invalidate a plan already loaded.
 	if !capture {
@@ -211,13 +215,13 @@ func (r *Regexp) runMatch(input []byte, start int, opts MatchOption, capture boo
 				if rc == 0 {
 					return nil, 0, nil
 				}
-				return spansToGo(spans), rc, nil
+				return copySpans(dst, spans), rc, nil
 			}
 		}
 	}
 	rc, e := w.one(r.ptr, input, start, opts, spans, nil)
 	if rc > 0 && capture {
-		return spansToGo(spans), rc, nil
+		return copySpans(dst, spans), rc, nil
 	}
 	return nil, rc, e
 }
