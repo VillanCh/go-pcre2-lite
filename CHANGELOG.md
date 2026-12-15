@@ -1,5 +1,57 @@
 # Changelog
 
+## [v0.2.0](https://github.com/VillanCh/go-pcre2-lite/compare/v0.1.7...v0.2.0) - 2026-12-15
+
+### Performance
+
+- Added `MatchRecords(dst, data, ends)` for contiguous records and
+  `MatchBatch(dst, inputs)` for separate slices, in both packages. With
+  1,024 short records and one match in 16, native throughput rose from
+  9.98M records/s in a precompiled loop to 28.85M with slices and 45.66M
+  with contiguous input. The three paths made 1,024, 16 and 1 cgo calls
+  respectively, with zero steady-state Go heap allocations using reused dst.
+- A 480,000-result native UTF scan dropped from 226.16 ms in v0.1.7 to
+  38.53 ms. Go heap allocation dropped from 144.9 MB to 54.3 MB. Scans
+  now reuse validation across batches and cap speculative growth.
+- Added `regexp2.Regexp.FindAllByteIndexInto` for reusable output storage.
+  The valid UTF fast path exports just group zero. With 30,000 results,
+  `FindAllByteIndex` fell from 30,146 Go allocations to one after warmup.
+- Reduced contention for shared expressions and bounded idle native
+  backtracking storage. Reuse reversed text and one dynamic lookbehind per
+  scan. Skip compilation when limits are unchanged.
+- Measurements used Go 1.22.12 on an Apple M1 Ultra. See the
+  [benchmark setup](README.md#measurements) and [PR #20](https://github.com/VillanCh/go-pcre2-lite/pull/20)
+  for the workloads and limitations.
+
+### Portability and APIs
+
+- `CGO_ENABLED=0` now runs the same PCRE2 10.47 interpreter in process using
+  an embedded WebAssembly module and the pure Go wazero runtime. Native builds
+  continue to compile vendored C. Both packages expose `Backend`.
+- Added idempotent `regexp2.Regexp.Close`. Existing scans retain their
+  original program and capture metadata across configuration changes.
+- Added `ErrBadOffset` for invalid record boundaries. Both batch APIs
+  stop at the first error and preserve the completed prefix.
+
+### Correctness and testing
+
+- Respect finite scan and replacement limits. Deliver successful iterator
+  results before reporting errors. Check UTF boundaries after byte matches
+  and recognize inline `(*UTF)`.
+- Eliminate retained Go subject pointers from native scratch. Stage
+  ECMAScript capture updates outside the PCRE2 callout vector and apply them
+  through a versioned private frame hook only after success.
+- Correct duplicate-name resolution, quantified lookbehind backreferences,
+  hexadecimal escapes and ECMAScript line terminators.
+- Verify both backends against 931 byte and 1,504 UTF first-match cases.
+  CI also checks race detection, cgo pointers, cross-compilation and
+  reproducible generation of the source and embedded module.
+
+## [v0.1.7](https://github.com/VillanCh/go-pcre2-lite/releases/tag/v0.1.7) - 2026-12-11
+
+- Added the byte-oriented compatibility methods `MatchBytes` and
+  `FindAllByteIndex` for embedded scanning pipelines.
+
 ## v0.1.6 - 2026-09-01
 
 - Remove the isolated differential module and its

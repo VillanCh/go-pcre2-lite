@@ -29,13 +29,13 @@ func randomStressPattern(rng *rand.Rand) string {
 	}
 	groups := rng.Intn(4) + 1
 	for g := 0; g < groups; g++ {
-		switch rng.Intn(3) {
+		opened := rng.Intn(3)
+		switch opened {
 		case 1:
 			sb.WriteString("(")
 		case 2:
 			sb.WriteString("(?:")
 		}
-		opened := rng.Intn(3)
 		inner := rng.Intn(3) + 1
 		for k := 0; k < inner; k++ {
 			sb.WriteString(atoms[rng.Intn(len(atoms))])
@@ -74,6 +74,36 @@ func randomStressInput(rng *rand.Rand) string {
 	return sb.String()
 }
 
+func TestRandomStressInvalid(t *testing.T) {
+	rng := rand.New(rand.NewSource(0xC0FFEE))
+	for i := 0; i < 200; i++ {
+		pattern := "(" + randomStressPattern(rng)
+		if re, e := lib.Compile(pattern, lib.CompileOptions{}); e == nil {
+			re.Close()
+			t.Fatalf("compiled unclosed group %q", pattern)
+		}
+		if re, e := p2.Compile(pattern, 0); e == nil {
+			re.Close()
+			t.Fatalf("compat compiled unclosed group %q", pattern)
+		}
+	}
+}
+
+func countStressLimits(t *testing.T, pattern, input string, errs [3]error) int {
+	t.Helper()
+	limits := 0
+	for op, err := range errs {
+		switch err {
+		case nil:
+		case lib.ErrMatchLimit, lib.ErrDepthLimit:
+			limits++
+		default:
+			t.Fatalf("unexpected error on operation %d pattern=%q input=%q: %v", op, pattern, input, err)
+		}
+	}
+	return limits
+}
+
 func TestRandomStressBounded(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping stress test in -short mode")
@@ -87,10 +117,10 @@ func TestRandomStressBounded(t *testing.T) {
 	)
 
 	var (
-		compiled int
-		maxOp    time.Duration
-		slowPat  string
-		slowIn   string
+		compiled, limited int
+		maxOp             time.Duration
+		slowPat           string
+		slowIn            string
 	)
 
 	for i := 0; i < iterations; i++ {
@@ -102,11 +132,12 @@ func TestRandomStressBounded(t *testing.T) {
 			MatchLimit: matchLimit, DepthLimit: matchLimit,
 		})
 		if err != nil {
-			continue
+			t.Fatalf("valid pattern %q: %v", pattern, err)
 		}
 		compiled++
 
 		var (
+			errs     [3]error
 			panicked bool
 			panicMsg string
 			elapsed  time.Duration
@@ -119,19 +150,20 @@ func TestRandomStressBounded(t *testing.T) {
 				}
 			}()
 			start := time.Now()
-			_, _ = re.Match(b)
-			_, _ = re.Find(b, 0)
-			_, _ = re.FindAll(b, 500)
+			_, errs[0] = re.Match(b)
+			_, errs[1] = re.Find(b, 0)
+			_, errs[2] = re.FindAll(b, 500)
 			elapsed = time.Since(start)
 		})
-		re.Close()
 
-		if panicked {
-			t.Fatalf("panic on pattern=%q input=%q: %s", pattern, input, panicMsg)
-		}
 		if !ok {
 			t.Fatalf("operation exceeded %v (UNBOUNDED): pattern=%q input=%q",
 				perOpDeadline, pattern, input)
+		}
+		re.Close()
+		limited += countStressLimits(t, pattern, input, errs)
+		if panicked {
+			t.Fatalf("panic on pattern=%q input=%q: %s", pattern, input, panicMsg)
 		}
 		if elapsed > maxOp {
 			maxOp = elapsed
@@ -139,7 +171,7 @@ func TestRandomStressBounded(t *testing.T) {
 		}
 	}
 
-	t.Logf("compiled %d/%d random patterns; all bounded and panic-free", compiled, iterations)
+	t.Logf("compiled %d/%d random patterns; %d operations hit configured limits", compiled, iterations, limited)
 	t.Logf("slowest op: %v on pattern=%q input=%q", maxOp, slowPat, slowIn)
 }
 
@@ -154,7 +186,7 @@ func TestRandomStressCompatBounded(t *testing.T) {
 		perOpDeadline = 2 * time.Second
 	)
 
-	var compiled int
+	var compiled, limited int
 	var maxOp time.Duration
 
 	for i := 0; i < iterations; i++ {
@@ -163,7 +195,7 @@ func TestRandomStressCompatBounded(t *testing.T) {
 
 		re, err := p2.Compile(pattern, 0)
 		if err != nil {
-			continue
+			t.Fatalf("valid pattern %q: %v", pattern, err)
 		}
 		if err := re.SetMatchLimits(200000, 200000); err != nil {
 			t.Fatalf("SetMatchLimits: %v", err)
@@ -171,6 +203,7 @@ func TestRandomStressCompatBounded(t *testing.T) {
 		compiled++
 
 		var (
+			errs     [3]error
 			panicked bool
 			panicMsg string
 			elapsed  time.Duration
@@ -183,27 +216,31 @@ func TestRandomStressCompatBounded(t *testing.T) {
 				}
 			}()
 			start := time.Now()
-			_, _ = re.MatchString(input)
-			if m, err := re.FindStringMatch(input); err == nil && m != nil {
+			_, errs[0] = re.MatchString(input)
+			m, err := re.FindStringMatch(input)
+			errs[1] = err
+			if err == nil && m != nil {
 				// exercise group/replace paths too
 				_ = m.GroupCount()
-				_, _ = re.Replace(input, "x", 0, -1)
+				_, errs[2] = re.Replace(input, "x", 0, -1)
 			}
 			elapsed = time.Since(start)
 		})
 
-		if panicked {
-			t.Fatalf("panic on pattern=%q input=%q: %s", pattern, input, panicMsg)
-		}
 		if !ok {
 			t.Fatalf("operation exceeded %v (UNBOUNDED): pattern=%q input=%q",
 				perOpDeadline, pattern, input)
+		}
+		re.Close()
+		limited += countStressLimits(t, pattern, input, errs)
+		if panicked {
+			t.Fatalf("panic on pattern=%q input=%q: %s", pattern, input, panicMsg)
 		}
 		if elapsed > maxOp {
 			maxOp = elapsed
 		}
 	}
 
-	t.Logf("compiled %d/%d random patterns through compat layer; all bounded", compiled, iterations)
+	t.Logf("compiled %d/%d random patterns through compat layer; %d operations hit configured limits", compiled, iterations, limited)
 	t.Logf("slowest op: %v", maxOp)
 }

@@ -24,6 +24,9 @@ var (
 	// offset that is not on a character boundary.
 	ErrBadUTF = errors.New("pcre2lite: invalid UTF-8 in subject")
 
+	// ErrBadOffset identifies an invalid record end in MatchRecords.
+	ErrBadOffset = errors.New("pcre2lite: invalid record end")
+
 	// ErrClosed is returned when matching against a closed Regexp.
 	ErrClosed = errors.New("pcre2lite: Regexp is closed")
 

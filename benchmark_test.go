@@ -17,6 +17,7 @@ func BenchmarkMatchShort(b *testing.B) {
 
 	b.Run("compat", func(b *testing.B) {
 		re := p2.MustCompile(benchmarkEmailPattern, 0)
+		defer re.Close()
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			if ok, err := re.MatchString(input); err != nil || !ok {
@@ -26,6 +27,7 @@ func BenchmarkMatchShort(b *testing.B) {
 	})
 	b.Run("low-level", func(b *testing.B) {
 		re := lib.MustCompile(benchmarkEmailPattern, lib.CompileOptions{UTF: true, UCP: true})
+		defer re.Close()
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			if ok, err := re.Match(inputBytes); err != nil || !ok {
@@ -46,6 +48,7 @@ func BenchmarkMatchShort(b *testing.B) {
 
 func BenchmarkECMAScriptLookbehind(b *testing.B) {
 	re := p2.MustCompile(`(?<=(\w){3})def`, p2.ECMAScript)
+	defer re.Close()
 	input := strings.Repeat("x", 4096) + "abcdef"
 	b.SetBytes(int64(len(input)))
 	b.ReportAllocs()
@@ -63,9 +66,12 @@ func BenchmarkMatchLimit(b *testing.B) {
 		UCP:        true,
 		MatchLimit: 50_000,
 	})
+	defer re.Close()
 	input := []byte(strings.Repeat("a", 60) + "!")
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_, _ = re.Match(input)
+		if ok, err := re.Match(input); ok || err != lib.ErrMatchLimit {
+			b.Fatalf("match=%v err=%v", ok, err)
+		}
 	}
 }

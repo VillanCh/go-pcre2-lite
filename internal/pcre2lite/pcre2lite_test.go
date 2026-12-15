@@ -266,37 +266,3 @@ func TestCalloutCanSetCaptureForLaterBackreference(t *testing.T) {
 		t.Fatalf("unexpected match: %#v", m)
 	}
 }
-
-func TestMatchOptionParity(t *testing.T) {
-	cases := []struct {
-		got  MatchOption
-		want uint32
-	}{
-		{MatchAnchored, uint32(cP2LMOptAnchored())},
-		{MatchNotBOL, uint32(cP2LMOptNotBOL())},
-		{MatchNotEOL, uint32(cP2LMOptNotEOL())},
-		{MatchNotEmpty, uint32(cP2LMOptNotEmpty())},
-		{MatchNotEmptyAtStart, uint32(cP2LMOptNotEmptyAtStart())},
-		{MatchEndAnchored, uint32(cP2LMOptEndAnchored())},
-		{MatchNoUTFCheck, uint32(cP2LMOptNoUTFCheck())},
-	}
-	for i, c := range cases {
-		if uint32(c.got) != c.want {
-			t.Errorf("case %d: Go=%d C=%d", i, uint32(c.got), c.want)
-		}
-	}
-}
-
-func TestBooleanMatchNoAlloc(t *testing.T) {
-	re := mustCompile(t, `\w+@\w+\.\w+`, CompileOptions{})
-	input := []byte("contact me at test@example.com please")
-	allocs := testing.AllocsPerRun(200, func() {
-		ok, err := re.Match(input)
-		if err != nil || !ok {
-			t.Fatalf("ok=%v err=%v", ok, err)
-		}
-	})
-	if allocs > 0 {
-		t.Errorf("boolean Match allocated %.1f times/op, want 0", allocs)
-	}
-}

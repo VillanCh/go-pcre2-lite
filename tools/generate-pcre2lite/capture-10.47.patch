@@ -1,0 +1,14 @@
+diff --git a/pcre2_match.c b/pcre2_match.c
+index d5574d7..695b849 100644
+--- a/pcre2_match.c
++++ b/pcre2_match.c
+@@ -269,0 +270,4 @@ Returns:     the return from the callout
++/* go-pcre2-lite extension for PCRE2 10.47. Only our private bridge
++   stages captures. Never write through the public callout offset_vector. */
++#include "capture_bridge.h"
++
+@@ -329,0 +334,4 @@ callout_ovector[1] = save1;
++/* Commit only on success, after the public callback has finished. This
++   frame participates in the interpreter's normal branch rollback. */
++if (rc == 0 && mb->callout == p2l_bridge_callout)
++  p2l_commit_captures(mb->callout_data, Fovector, Foffset_top);

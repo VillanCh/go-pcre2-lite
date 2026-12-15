@@ -90,6 +90,12 @@ jobs:
           cache: false
       - name: Test with -race
         run: go test -race -count=1 ./...
+      - name: Check cgo pointers and cached PCRE2 subjects
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          GOEXPERIMENT: cgocheck2
+          CGO_CFLAGS: -DP2L_CHECK_SCRATCH
+        run: go test -count=1 ./...
 
   bench-smoke:
     name: Benchmark smoke
@@ -107,3 +113,42 @@ jobs:
       # compile and run without panicking.
       - name: Run benchmarks (1x smoke)
         run: go test -run '^$' -bench . -benchtime=1x ./...
+
+  portable:
+    name: No cgo / Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.22", "stable"]
+    env:
+      CGO_ENABLED: "0"
+      CC: /no-c-compiler
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -timeout 15m -count=1 ./...
+      - name: Portable benchmark smoke
+        run: go test -run '^$' -bench . -benchtime=1x ./...
+      - name: Cross-compile without a C toolchain
+        run: |
+          GOOS=linux GOARCH=arm64 go build ./...
+          GOOS=windows GOARCH=amd64 go build ./...
+
+  generated:
+    name: Verify PCRE2 source and WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify PCRE2 and the private capture hook
+        run: tools/verify-generated/verify.sh
+      - name: Reproduce the embedded module with Zig 0.14.1
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/zig" --only-binary=:all: --no-deps --require-hashes -r tools/wasm/requirements-linux-x86_64.txt
+          ZIG="$RUNNER_TEMP/zig/ziglang/zig" tools/wasm/build.sh "$RUNNER_TEMP/pcre2.wasm"
+          cmp "$RUNNER_TEMP/pcre2.wasm" internal/pcre2lite/pcre2.wasm
