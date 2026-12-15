@@ -1,6 +1,6 @@
 // Package pcre2lite is a high-performance, embeddable regular expression
-// runtime for Go. It compiles a trimmed PCRE2 8-bit interpreter from source via
-// cgo, with JIT permanently disabled, and exposes a small byte-oriented API.
+// runtime for Go. It compiles a trimmed PCRE2 8-bit interpreter from vendored
+// source with PCRE2 JIT disabled. It exposes a byte-oriented API.
 //
 // It is intended as a faster, lower-allocation replacement for the execution
 // path of github.com/dlclark/regexp2 in scenarios that need lookaround,
@@ -10,12 +10,16 @@
 // This root package re-exports the low-level API. For a drop-in regexp2
 // replacement, use the sibling package .../go-pcre2-lite/regexp2.
 //
-// CGO_ENABLED=1 is required. All offsets are UTF-8 byte offsets.
+// With cgo disabled, a pure Go WebAssembly runtime executes the embedded
+// interpreter. All offsets are byte offsets.
 package pcre2lite
 
 import lib "github.com/VillanCh/go-pcre2-lite/internal/pcre2lite"
 
-// Core types (aliases to the cgo implementation).
+// Backend identifies the selected execution path, "cgo" or "wasm".
+const Backend = lib.Backend
+
+// Core types shared by both backends.
 type (
 	// Regexp is a compiled pattern, safe for concurrent matching.
 	Regexp = lib.Regexp
@@ -53,6 +57,7 @@ var (
 	ErrDepthLimit  = lib.ErrDepthLimit
 	ErrBadUTF      = lib.ErrBadUTF
 	ErrClosed      = lib.ErrClosed
+	ErrBadOffset   = lib.ErrBadOffset
 	ErrShortBuffer = lib.ErrShortBuffer
 	ErrPartial     = lib.ErrPartial
 	ErrNoMemory    = lib.ErrNoMemory

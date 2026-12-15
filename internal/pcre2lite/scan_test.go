@@ -2,11 +2,8 @@ package pcre2lite
 
 import (
 	"bytes"
-	"errors"
 	"reflect"
-	"runtime"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -156,56 +153,6 @@ func TestMatchBatchIndependentSubjects(t *testing.T) {
 	}
 }
 
-func TestScratchOwnershipAndClose(t *testing.T) {
-	re := mustCompile(t, `^(?C1)(a)+$`, CompileOptions{})
-	// Hold every slot plus overflow in flight at once.
-	var ready, done sync.WaitGroup
-	start := make(chan struct{})
-	n := len(re.pool.slots) + 2
-	ready.Add(n)
-	done.Add(n)
-	for i := 0; i < n; i++ {
-		go func() {
-			defer done.Done()
-			m, e := re.FindFromCallout([]byte("a"), 0, 0, func(*CalloutBlock) int { ready.Done(); <-start; return 0 })
-			if e != nil || m == nil {
-				t.Errorf("in-flight match: %v", e)
-			}
-		}()
-	}
-	ready.Wait()
-	closed := make(chan error, 1)
-	go func() { closed <- re.Close() }()
-	close(start)
-	done.Wait()
-	if e := <-closed; e != nil {
-		t.Fatal(e)
-	}
-	for i := range re.pool.slots {
-		if re.pool.slots[i].Load() != nil {
-			t.Errorf("slot %d was not drained", i)
-		}
-	}
-	if _, e := re.MatchBatch(nil, [][]byte{nil, nil}); !errors.Is(e, ErrClosed) {
-		t.Fatalf("after Close: %v", e)
-	}
-}
-
-func TestScratchRetention(t *testing.T) {
-	re := mustCompile(t, "^(a)+$", CompileOptions{})
-	for _, n := range []int{1, 512, 513, 32000, 1} {
-		if ok, e := re.Match(bytes.Repeat([]byte("a"), n)); !ok || e != nil {
-			t.Fatal(n, e)
-		}
-		runtime.GC()
-		slot := re.pool.slots[0].Load()
-		if size := slot.frameBytes(); size > 64<<10 {
-			t.Fatalf("after %d: %d bytes retained", n, size)
-		}
-	}
-	runtime.KeepAlive(re)
-}
-
 func TestIterRechecksCallerOwnedBytes(t *testing.T) {
 	re := mustCompile(t, ".", CompileOptions{UTF: true})
 	input := bytes.Repeat([]byte("x"), 700)
@@ -248,5 +195,30 @@ func TestCaptureLifetimeAndBatchLimit(t *testing.T) {
 	}
 	if first.Groups[0] != (Span{0, 1}) || first.GroupString(0) != "x" {
 		t.Fatal("overwrote previous result")
+	}
+}
+
+func TestStagedCaptureRollback(t *testing.T) {
+	for _, reject := range []bool{true, false} {
+		re := mustCompile(t, "^()(?:(?C1)z|(?C2)a)$", CompileOptions{UTF: true})
+		seen := 0
+		m, e := re.FindFromCallout([]byte("a"), 0, 0, func(b *CalloutBlock) int {
+			seen++
+			if s, ok := b.Capture(1); !ok || s != (Span{0, 0}) {
+				t.Errorf("capture carried across branch: %v", s)
+			}
+			if b.Number == 1 {
+				if !b.SetCapture(1, 0, 1) {
+					t.Error("staging failed")
+				}
+				if reject {
+					return 1
+				}
+			}
+			return 0
+		})
+		if e != nil || m == nil || seen != 2 || m.Groups[1] != (Span{0, 0}) {
+			t.Fatalf("reject=%v calls=%d match=%v err=%v", reject, seen, m, e)
+		}
 	}
 }

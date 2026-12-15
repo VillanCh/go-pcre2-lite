@@ -19,9 +19,8 @@ import (
 // replaced by an explicit PCRE2 callout and its body is compiled as an anchored
 // regex over the rune-reversed subject at the mirrored assertion position.
 // Empty captures before the callout
-// reserve the original group numbers; the callback writes the reverse match's
-// capture spans into PCRE2's live frame, so later native backreferences and the
-// final result see the JavaScript-compatible values.
+// reserve the original group numbers. A private interpreter hook commits staged
+// captures on success so backreferences and branch rollback see the same state.
 
 type ecmaBackendCapture struct {
 	number int

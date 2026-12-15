@@ -78,6 +78,15 @@ func BenchmarkMatchBatch(b *testing.B) {
 				}
 				inputs[i] = []byte(input)
 			}
+			// Compare pre-existing input layouts. No packing time is
+			// charged to the contiguous variant.
+			data := bytes.Join(inputs, nil)
+			ends := make([]int, n)
+			end := 0
+			for i, record := range inputs {
+				end += len(record)
+				ends[i] = end
+			}
 			dst := make([]bool, n)
 			b.Run(fmt.Sprintf("%s/%d/loop", kind, n), func(b *testing.B) {
 				measureCalls(b, n, func() {
@@ -93,6 +102,14 @@ func BenchmarkMatchBatch(b *testing.B) {
 			b.Run(fmt.Sprintf("%s/%d/batch", kind, n), func(b *testing.B) {
 				measureCalls(b, n, func() {
 					got, e := re.MatchBatch(dst, inputs)
+					if e != nil || len(got) != n {
+						b.Fatal(len(got), e)
+					}
+				})
+			})
+			b.Run(fmt.Sprintf("%s/%d/records", kind, n), func(b *testing.B) {
+				measureCalls(b, n, func() {
+					got, e := re.MatchRecords(dst, data, ends)
 					if e != nil || len(got) != n {
 						b.Fatal(len(got), e)
 					}
@@ -208,4 +225,57 @@ func BenchmarkCompatScan(b *testing.B) {
 		})
 		re.Close()
 	}
+}
+
+// A verifier matching already-framed records after an upstream literal gate.
+func BenchmarkRecordVerifier(b *testing.B) {
+	re := p2.MustCompile("(?<=token=)[a-f0-9]{16}(?=&|$)", 0)
+	defer re.Close()
+	const n = 1024
+	records := make([][]byte, n)
+	var data []byte
+	ends := make([]int, n)
+	for i := range records {
+		record := "user=guest&token=missing&role=viewer"
+		if i%8 == 0 {
+			record = "user=guest&token=0123456789abcdef&role=viewer"
+		}
+		records[i] = []byte(record)
+		data = append(data, record...)
+		ends[i] = len(data)
+	}
+	dst := make([]bool, n)
+	for _, mode := range []string{"loop", "batch", "records"} {
+		b.Run(mode, func(b *testing.B) {
+			b.SetBytes(int64(len(data)))
+			measureCalls(b, n, func() {
+				var err error
+				switch mode {
+				case "loop":
+					for i, record := range records {
+						dst[i], err = re.MatchBytes(record)
+						if err != nil {
+							b.Fatal(err)
+						}
+					}
+				case "batch":
+					dst, err = re.MatchBatch(dst, records)
+				case "records":
+					dst, err = re.MatchRecords(dst, data, ends)
+				}
+				if err != nil || len(dst) != n || !dst[0] || dst[1] {
+					b.Fatal("incorrect batch", err)
+				}
+			})
+		})
+	}
+	b.Run("index-reuse", func(b *testing.B) {
+		out := make([][2]int, 0, n/8)
+		measureCalls(b, 0, func() {
+			got, e := re.FindAllByteIndexInto(out, data, -1)
+			if e != nil || len(got) != n/8 {
+				b.Fatal(len(got), e)
+			}
+		})
+	})
 }

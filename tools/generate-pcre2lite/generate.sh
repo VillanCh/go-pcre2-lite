@@ -89,6 +89,7 @@ require() {
 
 require curl
 require tar
+require patch
 require sed
 if command -v shasum >/dev/null 2>&1; then
   SHA_CMD="shasum -a 256"
@@ -136,6 +137,10 @@ log "copying ${#SOURCES[@]} source files"
 for f in "${SOURCES[@]}"; do
   cp "${SRC}/${f}" "${OUTPUT_DIR}/${f}"
 done
+
+# The public callout vector stays read-only. Apply our versioned hook to
+# the private interpreter frame after a successful compatibility callback.
+patch --batch -d "${OUTPUT_DIR}" -p1 < "${SCRIPT_DIR}/capture-10.47.patch"
 
 log "copying ${#HEADERS[@]} headers"
 for f in "${HEADERS[@]}"; do

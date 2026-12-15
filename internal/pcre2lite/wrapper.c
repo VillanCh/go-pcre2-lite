@@ -16,6 +16,7 @@
 #include "pcre2.h"
 #endif
 #include "wrapper.h"
+#include "capture_bridge.h"
 
 #define P2L_STRINGIFY2(x) #x
 #define P2L_STRINGIFY(x) P2L_STRINGIFY2(x)
@@ -44,6 +45,7 @@ struct p2l_scratch {
 typedef struct {
     size_t capture_capacity;
     uintptr_t handle;
+    size_t *staged;
 } p2l_bridge_data;
 
 static void clear_error(p2l_error *error) {
@@ -286,21 +288,31 @@ static void end_match(p2l_scratch *s, pcre2_match_data *md, size_t len) {
     pcre2_match_data_free(md);
 }
 
-static int bridge_callout(pcre2_callout_block *block, void *data) {
+int p2l_bridge_callout(pcre2_callout_block *block, void *data) {
     p2l_callout_block stable;
     stable.number = block->callout_number;
     stable.capture_top = block->capture_top;
-    stable.capture_capacity = 0; /* overwritten below */
     stable.current_position = (size_t)block->current_position;
     stable.subject = (const uint8_t *)block->subject;
     stable.subject_length = (size_t)block->subject_length;
-    stable.offsets = (size_t *)block->offset_vector;
-
-    /* The capture capacity is supplied immediately before the handle in the
-       tiny per-call context below. */
     p2l_bridge_data *bridge = (p2l_bridge_data *)data;
-    stable.capture_capacity = bridge->capture_capacity;
+    /* Only groups whose placeholders have already participated are live.
+       Stage the callback's changes in private storage. A failed assertion
+       or an error discards them before backtracking. */
+    size_t top = block->capture_top;
+    if (top > bridge->capture_capacity) return PCRE2_ERROR_INTERNAL;
+    memcpy(bridge->staged, block->offset_vector, 2 * top * sizeof(size_t));
+    stable.capture_capacity = top;
+    stable.offsets = bridge->staged;
     return p2l_go_callout(bridge->handle, &stable);
+}
+
+void p2l_commit_captures(void *data, PCRE2_SIZE *frame, size_t count) {
+    const p2l_bridge_data *bridge = (const p2l_bridge_data *)data;
+    /* PCRE2's private frame starts at group 1. Foffset_top counts slots,
+       not pairs. The staged array includes the public group 0. */
+    if (count != 0 && count <= 2 * (bridge->capture_capacity - 1))
+        memcpy(frame, bridge->staged + 2, count * sizeof(*frame));
 }
 
 static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
@@ -345,7 +357,13 @@ static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
         }
         bridge.capture_capacity = (size_t)regex->capture_count + 1;
         bridge.handle = callout_handle;
-        pcre2_set_callout(callout_context, bridge_callout, &bridge);
+        bridge.staged = malloc(2 * bridge.capture_capacity * sizeof(size_t));
+        if (bridge.staged == NULL) {
+            pcre2_match_context_free(callout_context);
+            end_match(scratch, md, subject_len);
+            return P2L_ERR_NOMEMORY;
+        }
+        pcre2_set_callout(callout_context, p2l_bridge_callout, &bridge);
         mcontext = callout_context;
     }
 
@@ -379,6 +397,7 @@ static int p2l_match_impl(const p2l_regex *regex, const uint8_t *subject,
 
 done:
     if (callout_context != NULL) {
+        free(bridge.staged);
         pcre2_match_context_free(callout_context);
     }
     end_match(scratch, md, subject_len);
@@ -531,6 +550,38 @@ p2l_compiled p2l_compile_info(const uint8_t *pattern, size_t length,
         info.utf = r->utf;
     }
     return info;
+}
+
+/* A record never sees its neighbours, even for lookbehind, anchors and NUL.
+   This match data is reused only within this call, never pooled: subject
+   and interpreter frame pointers may refer directly into the caller's slab. */
+int p2l_match_ranges(const p2l_regex *r, const uint8_t *data, size_t len,
+                     const size_t *ends, size_t count, size_t start,
+                     p2l_range_results *out, p2l_error *error) {
+    static const uint8_t empty = 0;
+    out->completed = 0;
+    if (count > sizeof(out->hits)) return P2L_ERR_SHORTBUF;
+    if (data == NULL) data = &empty;
+    pcre2_match_data *md = pcre2_match_data_create_from_pattern(r->code, NULL);
+    if (md == NULL) return P2L_ERR_NOMEMORY;
+    int status = 0;
+    for (size_t i = 0; i < count; i++) {
+        size_t end = ends[i];
+        if (end < start || end > len) {
+            status = P2L_ERR_OFFSET;
+            break;
+        }
+        int rc = pcre2_match(r->code, data + start, end - start, 0, 0, md, r->mcontext);
+        if (rc < 0 && rc != PCRE2_ERROR_NOMATCH) {
+            status = map_match_error(rc, error);
+            break;
+        }
+        out->hits[i] = rc >= 0;
+        out->completed++;
+        start = end;
+    }
+    pcre2_match_data_free(md);
+    return status;
 }
 
 int p2l_match_records(const p2l_regex *regex, p2l_scratch *scratch,

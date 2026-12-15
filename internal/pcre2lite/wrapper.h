@@ -43,10 +43,9 @@ typedef struct {
 } p2l_span;
 
 /* Stable view of the subset of pcre2_callout_block used by the Go bridge.
-   offsets contains 2 * capture_capacity entries (group 0 first) and points at
-   PCRE2's live backtracking frame. A callback may update capture offsets; the
-   engine then observes those values in later backreferences and in the final
-   match result. */
+   offsets contains 2 * capture_capacity entries (group 0 first) in a
+   private staging buffer. Only successful callbacks commit these offsets via
+   the versioned interpreter hook. The public PCRE2 vector is read-only. */
 typedef struct {
     uint32_t       number;
     uint32_t       capture_top;
@@ -107,6 +106,7 @@ enum {
     P2L_ERR_INTERNAL   = -8,
     P2L_ERR_NULLARG    = -9,
     P2L_ERR_SHORTBUF   = -10,
+    P2L_ERR_OFFSET      = -11,
 };
 
 /*
@@ -146,6 +146,15 @@ typedef struct {
     uint8_t results[64];
     size_t completed;
 } p2l_records;
+
+typedef struct {
+    size_t completed;
+    uint8_t hits[1024];
+} p2l_range_results;
+
+int p2l_match_ranges(const p2l_regex *r, const uint8_t *data, size_t len,
+                     const size_t *ends, size_t count, size_t start,
+                     p2l_range_results *out, p2l_error *error);
 
 int p2l_match_records(const p2l_regex *regex, p2l_scratch *scratch,
                        p2l_records *records, size_t count, p2l_error *error);

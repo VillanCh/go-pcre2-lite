@@ -309,7 +309,10 @@ func (r *Regexp) MatchString(s string) (bool, error) {
 // when b is valid UTF-8 (zero heap allocations in the common path). Invalid
 // UTF-8 byte sequences are normalized to U+FFFD identically to MatchString.
 func (r *Regexp) MatchBytes(b []byte) (bool, error) {
-	re := r.current.Load()
+	return r.current.Load().matchBytes(b)
+}
+
+func (re *program) matchBytes(b []byte) (bool, error) {
 	if len(re.lookbehinds) > 0 {
 		m, err := re.FindStringMatch(string(b))
 		return m != nil, err
@@ -321,13 +324,19 @@ func (r *Regexp) MatchBytes(b []byte) (bool, error) {
 // [start, end) byte-offset matches in b, following regexp2's exact match and
 // empty-match advancement semantics without rune-slice conversions on valid UTF-8.
 func (r *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
+	return r.FindAllByteIndexInto(nil, b, n)
+}
+
+// FindAllByteIndexInto is FindAllByteIndex with caller-owned reusable storage.
+// It resets dst to length zero. Results are valid until the caller reuses dst.
+func (r *Regexp) FindAllByteIndexInto(dst [][2]int, b []byte, n int) ([][2]int, error) {
 	re := r.current.Load()
 	if n == 0 {
-		return nil, nil
+		return dst[:0], nil
 	}
 	valid := utf8.Valid(b)
 	if valid && len(re.lookbehinds) == 0 {
-		return lib.ValidUTFIndices(re.re, b, n)
+		return lib.ValidUTFIndices(re.re, dst, b, n)
 	}
 
 	// A callout still needs full captures. Keep the original byte offsets
@@ -338,7 +347,7 @@ func (r *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
 	}
 	m, err := re.findCore(ms, 0, false, n)
 	if err != nil || m == nil {
-		return nil, err
+		return dst[:0], err
 	}
 	defer ms.closeDynamic()
 	var offsets []int
@@ -351,7 +360,7 @@ func (r *Regexp) FindAllByteIndex(b []byte, n int) ([][2]int, error) {
 		}
 		offsets = append(offsets, len(b))
 	}
-	var out [][2]int
+	out := dst[:0]
 	for m != nil {
 		span := m.lm.Groups[0]
 		if valid {

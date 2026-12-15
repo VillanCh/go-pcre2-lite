@@ -267,6 +267,10 @@ Returns:     the return from the callout
              or 0 if no callout function exists
 */
 
+/* go-pcre2-lite extension for PCRE2 10.47. Only our private bridge
+   stages captures. Never write through the public callout offset_vector. */
+#include "capture_bridge.h"
+
 static int
 do_callout(heapframe *F, match_block *mb, PCRE2_SIZE *lengthptr)
 {
@@ -327,6 +331,10 @@ callout_ovector[0] = callout_ovector[1] = PCRE2_UNSET;
 rc = mb->callout(cb, mb->callout_data);
 callout_ovector[0] = save0;
 callout_ovector[1] = save1;
+/* Commit only on success, after the public callback has finished. This
+   frame participates in the interpreter's normal branch rollback. */
+if (rc == 0 && mb->callout == p2l_bridge_callout)
+  p2l_commit_captures(mb->callout_data, Fovector, Foffset_top);
 cb->callout_flags = 0;
 return rc;
 }

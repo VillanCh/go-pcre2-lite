@@ -13,3 +13,4 @@ testdata/** -text
 
 # Binary assets.
 *.png binary
+*.wasm binary
