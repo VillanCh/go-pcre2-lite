@@ -21,7 +21,6 @@ package pcre2lite_test
 // traces, substitution output, or other API surface.
 
 import (
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -155,6 +154,11 @@ func parsePCREPattern(pat string) (body string, co lib.CompileOptions, utf, skip
 			continue
 		}
 		if applyPCRELetters(tok, &co) {
+			// /xx ignores spaces inside classes. The public Extended
+			// option only implements /x, so preserve /xx inline.
+			if strings.Count(tok, "x") >= 2 {
+				body = "(?xx)" + body
+			}
 			continue
 		}
 		// hex patterns, newline=/bsr= overrides, literal, alt_* and any other
@@ -249,8 +253,7 @@ func parsePCRESubject(l string) pcreSubject {
 func parsePCRECorpus(t *testing.T, path string) []pcreCase {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Skipf("corpus not available: %v", err)
-		return nil
+		t.Fatalf("corpus not available: %v", err)
 	}
 	lines := strings.Split(string(data), "\n")
 
@@ -363,34 +366,40 @@ func pcreDecode(s string, utf bool) string {
 			break
 		}
 		switch e := s[i]; {
+		case (e == 'x' || e == 'o' || e == 'N') && i+1 < len(s) && s[i+1] == '{':
+			j := i + 2
+			for j < len(s) && s[j] != '}' {
+				j++
+			}
+			digits := strings.TrimSpace(s[i+2 : j])
+			base := 16
+			if e == 'o' {
+				base = 8
+			}
+			if e == 'N' {
+				digits = strings.TrimPrefix(digits, "U+")
+			}
+			if v, err := strconv.ParseUint(digits, base, 32); err == nil {
+				if utf {
+					b.WriteRune(rune(v))
+				} else {
+					b.WriteByte(byte(v))
+				}
+			}
+			i = j + 1
 		case e == 'x':
 			i++
-			if i < len(s) && s[i] == '{' {
-				j := i + 1
-				for j < len(s) && s[j] != '}' {
-					j++
-				}
-				if v, err := strconv.ParseInt(s[i+1:j], 16, 32); err == nil {
-					if utf {
-						b.WriteRune(rune(v))
-					} else {
-						b.WriteByte(byte(v))
-					}
-				}
-				i = j + 1
+			h := 0
+			n := 0
+			for n < 2 && i < len(s) && isHexByte(s[i]) {
+				h = h*16 + hexVal(s[i])
+				i++
+				n++
+			}
+			if n == 0 {
+				b.WriteByte('x')
 			} else {
-				h := 0
-				n := 0
-				for n < 2 && i < len(s) && isHexByte(s[i]) {
-					h = h*16 + hexVal(s[i])
-					i++
-					n++
-				}
-				if n == 0 {
-					b.WriteByte('x')
-				} else {
-					b.WriteByte(byte(h))
-				}
+				b.WriteByte(byte(h))
 			}
 		case e >= '0' && e <= '7':
 			o := 0
@@ -500,156 +509,103 @@ func hexVal(c byte) int {
 // TestPCRE2OfficialCompileBoundary uses PCRE2's recorded compile diagnostics as
 // an oracle: every pattern that upstream rejects ("Failed: ...") must also be
 // rejected by go-pcre2-lite, and every pattern upstream accepts must compile.
-// Because we vendor the same pcre2_compile.c, agreement should be essentially
-// total; the rare misses are sampled for inspection.
+// The wrapper raises the variable-length lookbehind limit from 255 to
+// 65535. Pin that one intentional difference by both line and pattern.
 func TestPCRE2OfficialCompileBoundary(t *testing.T) {
 	cases := parsePCRECorpus(t, pcre2Output2Path)
-	if len(cases) == 0 {
-		t.Skip("no cases parsed")
-	}
-
-	var (
-		rejectTotal, rejectOK int
-		acceptTotal, acceptOK int
-	)
-	var samples []string
-	addSample := func(format string, args ...interface{}) {
-		if len(samples) < 40 {
-			samples = append(samples, fmt.Sprintf(format, args...))
-		}
-	}
-
+	var accepted, rejected, known, skipped int
 	for _, c := range cases {
 		if c.skipPattern {
+			skipped++
 			continue
 		}
 		re, err := lib.Compile(c.body, c.co)
-		if err == nil && re != nil {
+		if re != nil {
 			re.Close()
 		}
-		if c.compileFail {
-			rejectTotal++
-			if err != nil {
-				rejectOK++
-			} else {
-				addSample("REJECT-MISS (line %d): pattern=%q compiled but PCRE2 rejected it", c.line, c.body)
-			}
-		} else {
-			acceptTotal++
-			if err == nil {
-				acceptOK++
-			} else {
-				addSample("ACCEPT-MISS (line %d): pattern=%q rejected by us: %v", c.line, c.body, err)
-			}
+		switch {
+		case c.compileFail && err == nil && c.line == 19293 && c.body == `12345(?<=\d{1,256})X`:
+			known++
+		case c.compileFail && err == nil:
+			t.Errorf("line %d: unexpectedly accepted %q options=%+v", c.line, c.body, c.co)
+		case !c.compileFail && err != nil:
+			t.Errorf("line %d: unexpectedly rejected %q options=%+v: %v", c.line, c.body, c.co, err)
+		case c.compileFail:
+			rejected++
+		default:
+			accepted++
 		}
 	}
-
-	t.Logf("compile-reject agreement: %d/%d", rejectOK, rejectTotal)
-	t.Logf("compile-accept agreement: %d/%d", acceptOK, acceptTotal)
-	for _, s := range samples {
-		t.Logf("  %s", s)
-	}
-
-	if rejectTotal > 0 {
-		ratio := float64(rejectOK) / float64(rejectTotal)
-		if ratio < 0.99 {
-			t.Errorf("compile-reject agreement %.4f below 0.99 (%d/%d)", ratio, rejectOK, rejectTotal)
-		}
-	}
-	if acceptTotal > 0 {
-		ratio := float64(acceptOK) / float64(acceptTotal)
-		if ratio < 0.99 {
-			t.Errorf("compile-accept agreement %.4f below 0.99 (%d/%d)", ratio, acceptOK, acceptTotal)
-		}
+	t.Logf("patterns=%d accepted=%d rejected=%d known differences=%d skipped=%d", len(cases), accepted, rejected, known, skipped)
+	if accepted != 1258 || rejected != 387 || known != 1 {
+		t.Error("official compile coverage changed")
 	}
 }
 
-func runPCREMatchCorpus(t *testing.T, path string, minAgree float64) {
+func runPCREMatchCorpus(t *testing.T, path string, expected int) {
 	cases := parsePCRECorpus(t, path)
-	if len(cases) == 0 {
-		t.Skip("no cases parsed")
-	}
-
-	var (
-		ok, mismatch, engineErr, subjects int
-	)
-	var samples []string
-	addSample := func(format string, args ...interface{}) {
-		if len(samples) < 40 {
-			samples = append(samples, fmt.Sprintf(format, args...))
-		}
-	}
-
+	var read, executed, ok, engineErr int
 	for _, c := range cases {
+		read += len(c.subjects)
 		if c.skipPattern || c.compileFail {
 			continue
 		}
 		re, err := lib.Compile(c.body, c.co)
-		if err != nil || re == nil {
-			continue // accept-consistency is covered by the boundary test
+		if err != nil {
+			t.Errorf("line %d: compile %q options=%+v: %v", c.line, c.body, c.co, err)
+			continue
 		}
-		for si := range c.subjects {
-			subj := c.subjects[si]
+		for _, subj := range c.subjects {
 			if subj.skip || subj.expect == pcreExpectUnknown {
 				continue
 			}
-			subjects++
+			executed++
 			in := pcreDecode(subj.raw, c.utf)
-			m, merr := re.FindFrom([]byte(in), 0, subj.opts)
-			if merr != nil {
-				engineErr++ // bounded limit error or invalid UTF: not a divergence
+			m, err := re.FindFrom([]byte(in), 0, subj.opts)
+			if err != nil {
+				engineErr++
+				t.Errorf("line %d: pattern=%q input=%q options=%+v flags=%d: %v", c.line, c.body, in, c.co, subj.opts, err)
 				continue
 			}
-			switch subj.expect {
-			case pcreExpectMatch:
-				want := pcreDecodeOutput(subj.group0, c.utf)
-				if m != nil && string(m.Group(0)) == want {
-					ok++
-				} else {
-					mismatch++
-					got := "<no-match>"
-					if m != nil {
-						got = strconv.Quote(string(m.Group(0)))
-					}
-					addSample("MATCH-MISS (line %d) pat=%q in=%q want=%q got=%s",
-						c.line, c.body, in, want, got)
-				}
-			case pcreExpectNoMatch:
-				if m == nil {
-					ok++
-				} else {
-					mismatch++
-					addSample("NOMATCH-MISS (line %d) pat=%q in=%q got=%q",
-						c.line, c.body, in, string(m.Group(0)))
-				}
+			wantMatch := subj.expect == pcreExpectMatch
+			want := pcreDecodeOutput(subj.group0, c.utf)
+			var got string
+			if m != nil {
+				got = m.GroupString(0)
 			}
+			if (m != nil) != wantMatch || got != want {
+				t.Errorf("line %d: pattern=%q input=%q options=%+v flags=%d want=(%t,%q) got=(%t,%q)", c.line, c.body, in, c.co, subj.opts, wantMatch, want, m != nil, got)
+				continue
+			}
+			ok++
 		}
 		re.Close()
 	}
-
-	agreement := 1.0
-	if total := ok + mismatch; total > 0 {
-		agreement = float64(ok) / float64(total)
-	}
-	t.Logf("subjects evaluated: %d", subjects)
-	t.Logf("match agreement:    %d/%d = %.4f", ok, ok+mismatch, agreement)
-	t.Logf("engine errors (bounded, skipped): %d", engineErr)
-	for _, s := range samples {
-		t.Logf("  %s", s)
-	}
-	if agreement < minAgree {
-		t.Errorf("match agreement %.4f below required %.4f", agreement, minAgree)
+	t.Logf("subjects=%d executed=%d skipped=%d engine errors=%d matched expectations=%d", read, executed, read-executed, engineErr, ok)
+	if executed != expected || ok != expected {
+		t.Errorf("expected %d comparable subjects", expected)
 	}
 }
 
-// TestPCRE2OfficialMatch8bit replays PCRE2's 8-bit feature/boundary subjects and
-// checks the whole-match text against the recorded ground truth. The vendored
-// engine is the same PCRE2 version, so agreement is total on the clean subset.
 func TestPCRE2OfficialMatch8bit(t *testing.T) {
-	runPCREMatchCorpus(t, pcre2Output2Path, 0.99)
+	runPCREMatchCorpus(t, pcre2Output2Path, 931)
 }
 
-// TestPCRE2OfficialMatchUTF replays PCRE2's UTF / Unicode-property subjects.
 func TestPCRE2OfficialMatchUTF(t *testing.T) {
-	runPCREMatchCorpus(t, pcre2Output4Path, 0.99)
+	runPCREMatchCorpus(t, pcre2Output4Path, 1504)
+}
+
+func TestPCRE2SubjectEscapes(t *testing.T) {
+	for _, tc := range []struct {
+		raw, want string
+		utf       bool
+	}{
+		{`\o{12}3-\o{123}`, "\n3-S", false},
+		{`\N{U+1234} \o{11064}`, "ሴ ሴ", true},
+		{`x\o{ 1234 }\x{ 29c }y`, "xʜʜy", true},
+	} {
+		if got := pcreDecode(tc.raw, tc.utf); got != tc.want {
+			t.Errorf("%q: got %q want %q", tc.raw, got, tc.want)
+		}
+	}
 }

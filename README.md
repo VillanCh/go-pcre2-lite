@@ -73,9 +73,12 @@ lit := regexp2.Escape("a.b*c")
 _ = re.SetMatchLimits(100000, 100000)
 ```
 
-`Index`/`Length` are rune indices, exactly like `regexp2`. No `Close()` is
-needed (a finalizer reclaims the C memory), matching `regexp2`'s ergonomics. A
-compiled `*Regexp` is safe for concurrent matching.
+`Index` and `Length` are rune indices. Concurrent callers can share a compiled
+expression. Successful `SetMatchLimits` and `UnmarshalText` updates apply to
+new scans. Existing matches and `FindNextMatch` keep their original program.
+After finishing all scans, call the optional `Close()` to release the current
+program and its static lookbehinds. Finalizers reclaim retired versions once
+their last references are gone.
 
 ### Low-level byte API (maximum performance)
 
@@ -88,11 +91,21 @@ defer re.Close() // explicit release; the finalizer is a safety net
 ok, _ := re.Match([]byte("a@b.com"))           // allocation-free
 m, _ := re.Find([]byte("a@b.com"), 0)          // m.Groups[i] are byte spans
 all, _ := re.FindAll([]byte("a@b.com x@y.io"), -1)
+inputs := [][]byte{[]byte("a@b.com"), nil, []byte("x@y.io")}
+dst := make([]bool, 0, len(inputs))
+results, err := re.MatchBatch(dst, inputs) // [true false true]
 ```
 
 All offsets in the low-level API are **UTF-8 byte offsets** (vs. rune indices in
 the compat layer). Use this layer for the lowest allocation and the fastest
 batch `FindAll`.
+
+`MatchBatch` matches records independently in order, including empty records,
+and reuses the capacity of `dst`. On the first error it returns the completed
+prefix, so `len(results)` identifies the failing record. Each chunk packs up
+to 64 short records or 8 KiB. Records over 512 bytes are borrowed individually.
+For offsets alone, the compat layer offers `FindAllByteIndex` with a fast path
+that exports only group zero.
 
 ## Migration from `github.com/dlclark/regexp2`
 
@@ -107,8 +120,9 @@ import regexp2 "github.com/VillanCh/go-pcre2-lite/regexp2"
 
 The exported surface (types, methods, `RegexOptions` constants, rune-based
 `Index`/`Length`, `Replace`/`ReplaceFunc`, `Escape`/`Unescape`) mirrors
-`regexp2`. Whole-match results agree on **100%** of the 1585-input PCRE2 official
-corpus. The behavioural differences to be aware of:
+`regexp2`. The PCRE2 10.47 corpus tests check first-match presence and
+whole-match text on 931 comparable byte cases and 1,504 UTF cases. The table
+summarizes important migration differences.
 
 | Area | `dlclark/regexp2` (.NET) | `go-pcre2-lite` |
 |---|---|---|
@@ -232,14 +246,16 @@ O(N²).
 
 Two changes fixed it:
 
-1. **Batched `FindAll`/iteration** — a single C function (`p2l_match_all`)
-   gathers a chunk of matches per cgo call, turning N round trips into
-   ⌈N/256⌉ and decoding one backing slice per chunk (low-level `FindAll`
-   allocations dropped from 676 to **14** for 670 matches).
-2. **Validate-once** — the batched loop validates UTF-8 on its first match and
-   then sets `PCRE2_NO_UTF_CHECK`, collapsing the O(N²) revalidation to O(N).
+1. Each `p2l_match_all` call gathers up to 256 results. Batches shrink to
+   fit the remaining count, input length and a 32 KiB temporary span budget
+   (at least one full result). `FindAll` returns the successful prefix with
+   an error. Iterators deliver that prefix before surfacing the error via `Err()`.
+2. `FindAll` reuses UTF validation across batches within a scan and checks
+   character boundaries on resume. Keep input unchanged during `NewIter`.
+   The first refill takes and revalidates a private snapshot of a caller-owned
+   UTF byte slice so PCRE2 never has to trust mutable bytes between calls.
 
-The combined effect on 30,000 tiny matches over 30 KB: the low-level API went
+In an earlier benchmark of 30,000 tiny matches over 30 KB, the low-level API went
 from **171 ms to 2.9 ms** (≈59x) and the drop-in layer from **170 ms to
 5.2 ms**, both now **faster than `dlclark` (6.1 ms) and Go's `regexp` (5.5 ms)**.
 Per-match iteration also uses the official `pcre2_next_match()` helper added in

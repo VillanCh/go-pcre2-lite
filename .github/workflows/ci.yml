@@ -90,6 +90,12 @@ jobs:
           cache: false
       - name: Test with -race
         run: go test -race -count=1 ./...
+      - name: Check cgo pointers and cached PCRE2 subjects
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          GOEXPERIMENT: cgocheck2
+          CGO_CFLAGS: -DP2L_CHECK_SCRATCH
+        run: go test -count=1 ./...
 
   bench-smoke:
     name: Benchmark smoke

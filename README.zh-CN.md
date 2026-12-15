@@ -69,8 +69,10 @@ lit := regexp2.Escape("a.b*c")
 _ = re.SetMatchLimits(100000, 100000)
 ```
 
-`Index`/`Length` 是 rune 下标，与 `regexp2` 完全一致。无需 `Close()`（finalizer 会回收
-C 内存），与 `regexp2` 的使用习惯一致。编译后的 `*Regexp` 可被多个 goroutine 并发匹配。
+`Index` 和 `Length` 都是 rune 下标。多个 goroutine 可以共享编译好的表达式。
+`SetMatchLimits` 和 `UnmarshalText` 成功后，新扫描使用新配置，已有的 `Match`
+和后续 `FindNextMatch` 继续使用原配置。所有扫描结束后可以调用 `Close()` 主动释放
+当前表达式和静态后行断言。旧版本在不再被引用后由 finalizer 回收。
 
 ### 低层字节 API（追求极致性能）
 
@@ -83,10 +85,18 @@ defer re.Close() // 显式释放；finalizer 仅作兜底
 ok, _ := re.Match([]byte("a@b.com"))           // 零分配
 m, _ := re.Find([]byte("a@b.com"), 0)          // m.Groups[i] 为字节区间
 all, _ := re.FindAll([]byte("a@b.com x@y.io"), -1)
+inputs := [][]byte{[]byte("a@b.com"), nil, []byte("x@y.io")}
+dst := make([]bool, 0, len(inputs))
+results, err := re.MatchBatch(dst, inputs) // [true false true]
 ```
 
 低层 API 中所有偏移都是 **UTF-8 字节偏移**（兼容层则是 rune 下标）。需要最低分配和最快
 批量 `FindAll` 时请用这一层。
+
+`MatchBatch` 按顺序独立匹配每条记录，空记录也参与匹配，结果可复用 `dst` 的容量。
+遇错即停止，已完成的结果仍然有效，`len(results)` 是出错记录的下标。每批最多打包
+64 条短记录或 8 KiB 数据。超过 512 字节的记录逐条借用原始输入。只需字节区间时，
+兼容层的 `FindAllByteIndex` 可跳过构建完整捕获结果。
 
 ## 从 `github.com/dlclark/regexp2` 迁移
 
@@ -100,8 +110,9 @@ import regexp2 "github.com/VillanCh/go-pcre2-lite/regexp2"
 ```
 
 对外暴露的类型、方法、`RegexOptions` 常量、基于 rune 的 `Index`/`Length`、
-`Replace`/`ReplaceFunc`、`Escape`/`Unescape` 都与 `regexp2` 对齐。整段匹配结果在
-PCRE2 官方 1585 条输入语料上达到 **100%** 一致。需要留意的行为差异：
+`Replace`/`ReplaceFunc`、`Escape`/`Unescape` 都与 `regexp2` 对齐。测试使用 PCRE2 10.47 官方语料中
+可对照的 931 条字节用例和 1,504 条 UTF 用例，检查首次匹配是否存在以及整段匹配内容。
+以下是迁移时需要留意的差异。
 
 | 方面 | `dlclark/regexp2`（.NET） | `go-pcre2-lite` |
 |---|---|---|
@@ -210,13 +221,14 @@ drop-in 层在所有基准上都快于 `dlclark/regexp2`，低层字节 API 更�
 
 两项改动解决了它：
 
-1. **批量化 `FindAll` / 迭代** —— 用单个 C 函数（`p2l_match_all`）在一次 cgo 调用里
-   收集一批匹配，把 N 次往返降为 ⌈N/256⌉ 次，并且每批只解码到一块底层切片
-   （670 个匹配时，低层 `FindAll` 的分配次数从 676 降到 **14**）。
-2. **只校验一次** —— 批量循环在首个匹配时校验 UTF-8，随后置 `PCRE2_NO_UTF_CHECK`，
-   把 O(N²) 的重复校验收敛为 O(N)。
+1. 每次 `p2l_match_all` 最多获取 256 条结果，根据剩余数量、输入长度和每条捕获所需的
+   空间减小批次。临时区预算为 32 KiB，至少容纳一条完整结果。遇错时 `FindAll` 返回
+   已成功的前缀和错误，迭代器先交付前缀，再通过 `Err()` 报错。
+2. `FindAll` 在同一次扫描中跨批复用 UTF 校验结果，并检查恢复点是否为字符边界。
+   使用 `NewIter` 时应保持输入不变。对于调用方的 UTF 字节切片，首次需要续批时会
+   复制并重新校验一次，以免把可变字节作为已校验输入传递给 PCRE2。
 
-在 30 KB 文本上做 30000 个极小匹配的综合效果：低层 API 从 **171 ms 降到 2.9 ms**
+早期基准在 30 KB 文本上执行 30000 个极小匹配，低层 API 从 **171 ms 降到 2.9 ms**
 （约 59 倍），drop-in 层从 **170 ms 降到 5.2 ms**，二者现在都**快于 `dlclark`
 （6.1 ms）和 Go 的 `regexp`（5.5 ms）**。逐个匹配的迭代还改用了 PCRE2 10.47 新增的
 官方 `pcre2_next_match()` 辅助函数，替换掉先前手写的空匹配推进逻辑。
