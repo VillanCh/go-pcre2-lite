@@ -110,6 +110,17 @@ def optimize(m):
     body = body.replace('(at[match_block_8](tls, mb))','block')
     body = body.replace('(at[pcre2_match_data_8](tls, match_data))','md')
     if name == 'match':
+        # PCRE2 computes the growth policy and enforces its own limits.
+        # Go can resize the block behind a stable slice coordinate. The
+        # frame pointer below is refreshed even when the offset is unchanged.
+        for old, new in [
+            ('new1 = default_malloc(tls, newsize, md.Fmemctl.Fmemory_data)',
+             'new1 = growFrames(tls, md, newsize, usedsize)'),
+            ('memcpy(tls, new1, md.Fheapframes, usedsize)', ''),
+            ('default_free(tls, md.Fheapframes, md.Fmemctl.Fmemory_data)', ''),
+        ]:
+            assert body.count(old) == 1, old
+            body = body.replace(old, new)
         body = body.replace('(at[heapframe](tls, F))','frame')
         body = body.replace('*(at[PCRE2_SPTR8](tls, F))','frame.Fecode')
         # These are fixed fields, including the match loop's character,

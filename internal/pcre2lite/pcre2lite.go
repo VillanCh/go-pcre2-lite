@@ -116,7 +116,7 @@ func (r *Regexp) Match(input []byte) (bool, error) {
 
 // MatchOpts is Match with explicit per-call match options (zero allocation).
 func (r *Regexp) MatchOpts(input []byte, opts MatchOption) (bool, error) {
-	_, rc, err := r.runMatch(input, 0, opts, false)
+	_, rc, err := r.runMatch(input, 0, opts, false, nil)
 	if err != nil {
 		return false, err
 	}
@@ -134,6 +134,20 @@ func (r *Regexp) Find(input []byte, start int) (*Match, error) {
 	return r.FindFrom(input, start, 0)
 }
 
+// FindInto returns the same byte spans as Find, reusing dst[:0]. Entry
+// zero is the whole match. Nonparticipating captures use SpanUnset. On a
+// miss or error the result has length zero. The spans do not retain input.
+func (r *Regexp) FindInto(dst []Span, input []byte, start int) ([]Span, error) {
+	if start > len(input) {
+		return dst[:0], nil
+	}
+	out, rc, err := r.runMatch(input, max(start, 0), 0, true, dst)
+	if rc <= 0 {
+		return dst[:0], err
+	}
+	return out, nil
+}
+
 // FindFrom is Find with explicit per-call match options.
 func (r *Regexp) FindFrom(input []byte, start int, opts MatchOption) (*Match, error) {
 	if start < 0 {
@@ -142,7 +156,7 @@ func (r *Regexp) FindFrom(input []byte, start int, opts MatchOption) (*Match, er
 	if start > len(input) {
 		return nil, nil
 	}
-	groups, rc, err := r.runMatch(input, start, opts, true)
+	groups, rc, err := r.runMatch(input, start, opts, true, nil)
 	if rc <= 0 {
 		return nil, err
 	}
@@ -235,7 +249,7 @@ func (r *Regexp) FindAll(input []byte, limit int) ([]Match, error) {
 		if limit > 0 {
 			batch = min(batch, limit-len(out))
 		}
-		n, more, next, nextOpts, err := lease.read(start, opts, batch, 0)
+		n, more, next, nextOpts, err := lease.read(start, opts, batch, scanGroups)
 		if n > 0 {
 			if len(out) == 0 && more && limit < 0 {
 				if total := lease.atomCount(input); total > 0 {
@@ -255,37 +269,82 @@ func (r *Regexp) FindAll(input []byte, limit int) ([]Match, error) {
 	}
 }
 
+// Scan modes match p2l_match_all. Both index modes export only group 0.
+// The adapter advances one rune after an empty result. The low-level API
+// must allow a nonempty result at the same position before advancing.
+const (
+	scanGroups = iota
+	scanCompat
+	scanIndices
+)
+
+// FindAllIndexInto returns group zero of each FindAll result as a pair
+// of byte offsets. It reuses dst[:0], with no references to input. A
+// negative limit requests all matches, zero requests none. On error the
+// returned slice contains the successful prefix.
+func (r *Regexp) FindAllIndexInto(dst [][2]int, input []byte, limit int) ([][2]int, error) {
+	out, _, err := r.scanIndices(dst, input, limit, scanIndices, false)
+	return out, err
+}
+
+// Count returns the number of results FindAll would return, including
+// empty matches, without retaining the matches or materializing captures.
+// A negative limit counts all matches and zero counts none. On error it
+// returns the number of successful matches before the error.
+func (r *Regexp) Count(input []byte, limit int) (int, error) {
+	_, n, err := r.scanIndices(nil, input, limit, scanIndices, true)
+	return n, err
+}
+
 // ValidUTFIndices is for the regexp2 adapter after UTF-8 validation. Return
 // only group zero, with regexp2's one-rune advance after an empty match.
 func ValidUTFIndices(r *Regexp, dst [][2]int, input []byte, limit int) ([][2]int, error) {
+	out, _, err := r.scanIndices(dst, input, limit, scanCompat, false)
+	return out, err
+}
+
+func (r *Regexp) scanIndices(dst [][2]int, input []byte, limit, mode int, countOnly bool) ([][2]int, int, error) {
+	out := dst[:0]
 	if limit == 0 {
-		return dst[:0], nil
+		return out, 0, nil
 	}
 	batch := batchSize(len(input), 1, limit)
 	lease, err := r.beginScan(input, batch)
 	if err != nil {
-		return dst[:0], err
+		return out, 0, err
 	}
 	defer lease.close()
-	buf := lease.buf
-	out := dst[:0]
-	start, opts := 0, MatchNoUTFCheck
+	var opts MatchOption
+	if mode == scanCompat {
+		opts = MatchNoUTFCheck
+	}
+	start, total := 0, 0
 	for {
 		if limit > 0 {
-			batch = min(batch, limit-len(out))
+			batch = min(batch, limit-total)
 		}
-		n, more, next, nextOpts, err := lease.read(start, opts, batch, 1)
-		if len(out) == 0 && more && limit < 0 && cap(out) < len(input) {
-			if total := lease.atomCount(input); total > cap(out) {
-				out = make([][2]int, 0, total)
+		n, more, next, nextOpts, err := lease.read(start, opts, batch, mode)
+		if total == 0 && more && limit < 0 && (countOnly || cap(out) < len(input)) {
+			// Only count a known single atom after the first successful
+			// batch has validated the entire UTF subject.
+			if count := lease.atomCount(input); count > 0 {
+				if countOnly {
+					return nil, count, nil
+				}
+				if count > cap(out) {
+					out = make([][2]int, 0, count)
+				}
 			}
 		}
-		out = growResults(out, n, next, len(input), limit, more)
-		for _, span := range buf[:n] {
-			out = append(out, [2]int{int(span.start), int(span.end)})
+		if !countOnly {
+			out = growResults(out, n, next, len(input), limit, more)
+			for _, span := range lease.buf[:n] {
+				out = append(out, [2]int{int(span.start), int(span.end)})
+			}
 		}
-		if !more || len(out) == limit {
-			return out, err
+		total += n
+		if !more || total == limit {
+			return out, total, err
 		}
 		start, opts = next, nextOpts
 	}
@@ -389,7 +448,7 @@ func (it *Iter) fill(limit int) {
 		return
 	}
 	defer lease.close()
-	n, more, next, nextOpts, err := lease.read(it.start, it.opts, batch, 0)
+	n, more, next, nextOpts, err := lease.read(it.start, it.opts, batch, scanGroups)
 	it.pending = err
 	it.done = !more
 	it.n, it.pos = n, 0
@@ -456,9 +515,16 @@ func (r *Regexp) OrderedNames() []string {
 }
 
 func spansToGo(spans []nativeSpan) []Span {
-	out := make([]Span, len(spans))
-	decodeSpans(spans, out)
-	return out
+	return copySpans(nil, spans)
+}
+
+func copySpans(dst []Span, spans []nativeSpan) []Span {
+	if cap(dst) < len(spans) {
+		dst = make([]Span, len(spans))
+	}
+	dst = dst[:len(spans)]
+	decodeSpans(spans, dst)
+	return dst
 }
 
 // decodeSpans converts a chunk of C spans into Go Spans in place (no allocation).

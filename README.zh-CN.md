@@ -12,7 +12,7 @@
 需要 Go 1.22 或更新版本。
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@v0.3.0
+go get github.com/VillanCh/go-pcre2-lite@v0.3.1
 ```
 
 | 构建方式 | 后端名称 | 运行条件 |
@@ -28,6 +28,8 @@ go get github.com/VillanCh/go-pcre2-lite@v0.3.0
 |---|---|
 | 判断单个字符串或字节切片是否命中 | `MatchString`、低层 `Match`、兼容层 `MatchBytes` |
 | 在一条输入中遍历捕获组 | 低层 `Find`、`FindAll`、`NewIter` |
+| 复用单次捕获的字节区间 | 低层 `FindInto(dst, input, start)` |
+| 仅获取所有匹配位置或数量 | 低层 `FindAllIndexInto(dst, input, limit)` 或 `Count(input, limit)` |
 | 批量验证分散的字节切片 | 两个包均提供 `MatchBatch(dst, records)` |
 | 批量验证连续缓冲区中的记录 | 两个包均提供 `MatchRecords(dst, data, ends)` |
 | 获取单条输入的字节区间 | 兼容层 `FindAllByteIndex` 或 `FindAllByteIndexInto` |
@@ -84,7 +86,37 @@ if err := it.Err(); err != nil {
 
 低层 API 使用左闭右开的**字节区间**。未参与的分组用 `SpanUnset` 标识。捕获内容引用原始输入，迭代和读取结果期间应保持输入不变。公开 UTF 迭代器首次需要续批时会复制并重新校验一次，保护后续扫描。`FindAll` 在一次扫描中复用 UTF 校验结果，遵循 PCRE2 全局空匹配推进规则。上限为正时限制预读，为零时不匹配，为负时读取全部。出错前已完成的匹配仍可读取。
 
-### regexp2 兼容层
+### 只取需要的结果
+
+v0.3.1 在低层包提供三种入口。只需要数量时直接调用 `Count`。需要组 0 的位置时复用 `[][2]int`。要读取单次匹配的全部捕获组时复用 `[]pcre2.Span`。以下示例分别展示三种用法，实际调用时按需选择一种。
+
+```go
+re := pcre2.MustCompile(`([a-z]+)=([0-9]+)`, pcre2.CompileOptions{})
+defer re.Close()
+input := []byte("x=1 y=22")
+groups := make([]pcre2.Span, 0, 3)
+indices := make([][2]int, 0, 2)
+
+groups, err := re.FindInto(groups, input, 0)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(groups) // [{0 3} {0 1} {2 3}]
+indices, err = re.FindAllIndexInto(indices, input, -1)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(indices) // [[0 3] [4 8]]
+n, err := re.Count(input, -1)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(n) // 2
+```
+
+两个 `Into` 方法从 `dst[:0]` 写起。请保存返回的切片，每个 goroutine 使用独立的缓冲区。结果只含字节偏移，不引用输入。`FindInto` 在未命中或出错时返回长度为零的切片。`Count` 和 `FindAllIndexInto` 沿用 `FindAll` 的上限、出错前缀和空匹配重试规则。例如 `(?:|x)` 在 `x` 上依次得到 `[0,0)`、`[0,1)`、`[1,1)`，共三次。
+
+## regexp2 兼容层
 
 ```go
 import regexp2 "github.com/VillanCh/go-pcre2-lite/regexp2"
@@ -109,9 +141,17 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 - 所有扫描结束后调用 `Close()` 显式释放当前程序和静态断言。重复调用安全。旧程序由垃圾回收器回收，原生表达式另有 finalizer 释放 C 资源。
 - `MatchLimit` 和 `DepthLimit` 限制每次 PCRE2 匹配的工作量。零使用库默认值。应显式处理 `ErrMatchLimit` 和 `ErrDepthLimit`，并独立控制输入长度及批量数量。一次扫描的总时长不受单次匹配限制保证。
 - 原生后端每条表达式最多保留 16 个工作区，每个空闲工作区的回溯帧上限为 64 KiB。短输入复制到用后清零的 C 缓冲区，长输入和回调仅在调用期间借用原始字节。
-- 纯 Go 后端跨 goroutine 共享编译结果，直接读取输入。工作区归还前清除输入和程序引用，最多保留 64 KiB 回溯帧。每个存储块和单条输入都必须小于 4 GiB 且能放入 Go 切片，过大时返回 `ErrNoMemory`。
+- 纯 Go 后端跨 goroutine 共享编译结果，直接读取输入。工作区归还前清除输入和程序引用，最多保留 64 KiB 回溯帧。深度回溯临时使用独立的 `sync.Pool`，单块超过 2.5 MiB 时不放回池中。这个上限仅适用于单块，多个并发调用可以占用更多内存。GC 可以清理闲置缓冲区。每个存储块和单条输入都必须小于 4 GiB 且能放入 Go 切片，过大时返回 `ErrNoMemory`。
 
 ## 性能实测
+
+### v0.3.1 的分配开销
+
+在 Apple M1 Ultra、Go 1.22.12 上单核运行，交替使用两个捕获组数量不同的预编译表达式并设置匹配上限。纯 Go 后端每两次匹配的 Go 堆分配从 v0.3.0 的 42,433 字节、6 次降至预热后的 0 字节、0 次。键值对示例中，两种后端使用 `Find` 每次分配 96 字节，使用容量充足的 `FindInto` 测得 0 字节。
+
+批量读取 48 万个位置时，64 位系统上的 `[][2]int` 需要 7.68 MB 的结果空间。跨调用复用这个切片可以避免反复申请内存。只用 `Count` 则无需保存这 48 万个位置。以上分配量不包括预先创建的结果缓冲区和 C 分配，不能用来推算进程峰值内存。
+
+### v0.3.0 的吞吐和耗时
 
 Apple M1 Ultra、macOS 15.7.4 arm64、Go 1.22.12，单核运行。每轮 300 ms，取 5 轮中位数。输入和结果缓冲均提前准备。批量场景使用 UTF 模式 `^(?:x+|汉+)$`，每批 1,024 条记录。混合输入每 8 条中有一条长 1,024 字节。
 
@@ -146,6 +186,7 @@ Apple M1 Ultra、macOS 15.7.4 arm64、Go 1.22.12，单核运行。每轮 300 ms�
 设定 `CGO_ENABLED` 后可分别复测两种后端。
 
 ```sh
+go test -run '^$' -bench '^(BenchmarkReuse|BenchmarkAlternateCaptures)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```

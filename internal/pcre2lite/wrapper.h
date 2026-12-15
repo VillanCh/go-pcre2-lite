@@ -208,8 +208,9 @@ int p2l_match_callout(const p2l_regex *regex, const uint8_t *subject,
  *   <0  error or limit hit (one of P2L_ERR_*); *out_match_count holds the
  *       matches gathered before the error.
  *
- * In index mode only group 0 is exported and empty matches advance by one
- * character (regexp2). Otherwise use the standard PCRE2 global algorithm.
+ * index_only = 0 exports all groups. Modes 1 and 2 export only group 0.
+ * Mode 1 advances one character after an empty match (regexp2). Modes 0
+ * and 2 use the standard PCRE2 global empty-match retry.
  * A resumed NO_UTF_CHECK flag is valid only for this same immutable subject.
  */
 int p2l_match_all(const p2l_regex *regex, const uint8_t *subject,

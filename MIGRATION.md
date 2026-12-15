@@ -39,6 +39,15 @@ both builds with your own patterns, inputs and production limits.
 
 ## Upgrading existing callers
 
+- v0.3.1 keeps the v0.3.0 build requirements and backend names. A pure Go
+  search with `(*LIMIT_HEAP=...)` may now return PCRE2 error -63 where
+  reuse of a previous program's larger workspace allowed a match.
+- In the root package, use `FindInto` for all capture offsets of one hit,
+  `FindAllIndexInto` for group zero only, or `Count` for a total. These
+  methods follow PCRE2 global matching and UTF validation where applicable.
+  Keep using the adapter's `FindAllByteIndexInto` when you need regexp2
+  empty-match advancement and replacement of invalid UTF-8.
+
 - Reuse one compiled expression. After a successful `SetMatchLimits` or
   `UnmarshalText`, old results and `FindNextMatch` keep their original program.
   `Close` is optional and idempotent. Finish all scans before closing.

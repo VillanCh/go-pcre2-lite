@@ -1,5 +1,29 @@
 # Changelog
 
+## [v0.3.1](https://github.com/VillanCh/go-pcre2-lite/compare/v0.3.0...v0.3.1) - 2026-12-15
+
+### Fixed
+
+- Enforce a pattern's `(*LIMIT_HEAP=...)` in the Go interpreter when a
+  previous expression left a larger backtracking vector in the worker.
+  The same input now reports PCRE2 error -63 on both backends when the
+  pattern exhausts its heap budget.
+
+### Performance and API
+
+- Add `FindInto`, `FindAllIndexInto` and `Count` to the root package's
+  `Regexp`. Callers can reuse capture or whole-match offsets, or count
+  without collecting a result list. Global searches follow PCRE2's
+  empty-match retry and return the completed prefix on errors.
+- Reuse Go match data when switching between patterns with different
+  capture counts. In `BenchmarkAlternateCaptures`, Go heap allocations
+  fell from 42,433 bytes and six allocations per pair in v0.3.0 to zero
+  in the warmed single-CPU run on Apple M1 Ultra with Go 1.22.12.
+- Reuse large Go backtracking buffers separately from idle workers.
+  Individual pooled buffers are capped at 2.5 MiB. Cold matches, GC
+  eviction and larger vectors can still allocate. The C backend keeps
+  the existing PCRE2 10.47 allocator. Both builds still require Go 1.22.
+
 ## [v0.3.0](https://github.com/VillanCh/go-pcre2-lite/compare/v0.2.0...v0.3.0) - 2026-12-15
 
 - Port the vendored PCRE2 10.47 compiler, Unicode tables and interpreter to

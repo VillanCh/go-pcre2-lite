@@ -21243,15 +21243,15 @@ MATCH_RECURSE:
 		if newsize-usedsize < frame_size {
 			return -int32(63)
 		}
-		new1 = default_malloc(tls, newsize, md.Fmemctl.Fmemory_data)
+		new1 = growFrames(tls, md, newsize, usedsize)
 		if new1 == UintptrFromInt32(0) {
 			return -int32(48)
 		}
-		memcpy(tls, new1, md.Fheapframes, usedsize)
+
 		N = new1 + uint64(usedsize)
 		F = N - uint64(frame_size)
 		frame = at[heapframe](tls, F)
-		default_free(tls, md.Fheapframes, md.Fmemctl.Fmemory_data)
+
 		md.Fheapframes = new1
 		md.Fheapframes_size = newsize
 		frames_top = new1 + uint64(newsize)
@@ -42669,7 +42669,7 @@ func p2l_match_all(tls *TLS, regex uint64, subject uint64, subject_len size_t, s
 			i = i + 1
 		}
 		count = count + 1
-		if index_only != 0 && *(at[size_t](tls, ov)) == *(at[size_t](tls, ov+1*8)) {
+		if index_only == int32(1) && *(at[size_t](tls, ov)) == *(at[size_t](tls, ov+1*8)) {
 			if *(at[size_t](tls, ov+1*8)) == subject_len {
 				break
 			}

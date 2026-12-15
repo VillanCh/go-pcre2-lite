@@ -2,6 +2,7 @@ package pcre2lite_test
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"math/rand"
 	"os"
@@ -48,6 +49,12 @@ func TestBackendTrace(t *testing.T) {
 		}
 		fmt.Fprintln(w)
 	}
+	reuse := func(re *lib.Regexp, in []byte, limit int) {
+		spans, e := re.FindInto(nil, in, 0)
+		idx, ie := re.FindAllIndexInto(nil, in, limit)
+		n, ce := re.Count(in, limit)
+		fmt.Fprintln(w, spans, e, idx, ie, n, ce)
+	}
 	for _, path := range []string{pcre2Output2Path, pcre2Output4Path} {
 		for _, tc := range parsePCRECorpus(t, path) {
 			if tc.skipPattern {
@@ -91,6 +98,7 @@ func TestBackendTrace(t *testing.T) {
 				find(re, in, len(in), 0)
 				hit, e := re.Match(in)
 				fmt.Fprintln(w, hit, e)
+				reuse(re, in, -1)
 				all, e := re.FindAll(in, -1)
 				for _, m := range all {
 					fmt.Fprint(w, m.Groups)
@@ -104,6 +112,16 @@ func TestBackendTrace(t *testing.T) {
 			re.Close()
 		}
 	}
+	for _, pattern := range []string{"^(a)+$", "(*LIMIT_HEAP=1)^(a)+$", "^(a|aa)+a$", "(*LIMIT_HEAP=128)^(a)+$", "^(a+?)\\1$"} {
+		re := compile(pattern, lib.CompileOptions{})
+		if re == nil {
+			t.Fatal(pattern)
+		}
+		for _, size := range []int{1, 60, 511, 1024, 8192, 16384, 3} {
+			reuse(re, bytes.Repeat([]byte("a"), size), -1)
+		}
+		re.Close()
+	}
 	rng := rand.New(rand.NewSource(1047))
 	for i := 0; i < 2000; i++ {
 		pat, in := randomStressPattern(rng), []byte(randomStressInput(rng))
@@ -113,6 +131,7 @@ func TestBackendTrace(t *testing.T) {
 			t.Fatalf("valid pattern %q", pat)
 		}
 		find(re, in, rng.Intn(len(in)+1), lib.MatchOption(rng.Intn(64)))
+		reuse(re, in, 8)
 		all, e := re.FindAll(in, 8)
 		for _, m := range all {
 			fmt.Fprint(w, m.Groups)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -21,6 +22,11 @@ func TestBatchPrefixBeforeError(t *testing.T) {
 			}
 			if len(got) != want || err != wantErr {
 				t.Fatalf("prefix=%d limit=%d: %d %v, want %d %v", n, limit, len(got), err, want, wantErr)
+			}
+			indices, ie := re.FindAllIndexInto(nil, b, limit)
+			count, ce := re.Count(b, limit)
+			if len(indices) != want || count != want || ie != wantErr || ce != wantErr {
+				t.Fatalf("prefix=%d limit=%d: indices=%d %v, count=%d %v", n, limit, len(indices), ie, count, ce)
 			}
 			for i, m := range got {
 				if m.Groups[0] != (Span{i, i + 1}) || !m.Groups[1].IsUnset() {
@@ -221,4 +227,37 @@ func TestStagedCaptureRollback(t *testing.T) {
 			t.Fatalf("reject=%v calls=%d match=%v err=%v", reject, seen, m, e)
 		}
 	}
+}
+
+func TestConcurrentReuse(t *testing.T) {
+	re := MustCompile("^(a|b)+b$", CompileOptions{})
+	defer re.Close()
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dst := make([]Span, 2)
+			indices := make([][2]int, 1)
+			for _, n := range []int{12, 2048, 8192, 256, 1} {
+				input := append(bytes.Repeat([]byte("a"), n), 'b')
+				// The greedy capture initially consumes b and must roll back.
+				got, e := re.FindInto(dst, input, 0)
+				if e != nil || len(got) != 2 || got[1] != (Span{Start: n - 1, End: n}) {
+					t.Errorf("%d: %v %v", n, got, e)
+					return
+				}
+				pos, e := re.FindAllIndexInto(indices, input, -1)
+				if e != nil || len(pos) != 1 || pos[0] != [2]int{0, n + 1} {
+					t.Errorf("%d: %v %v", n, pos, e)
+					return
+				}
+				if count, e := re.Count(input, -1); e != nil || count != 1 {
+					t.Errorf("%d: %d %v", n, count, e)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

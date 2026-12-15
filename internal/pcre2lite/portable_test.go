@@ -53,11 +53,15 @@ func TestGoWorkerOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer re.release(w)
-	for _, n := range []int{1, 8192, 3} {
+	for _, n := range []int{1, 8192, 3, 16384, 128, 2048} {
 		input := []byte(strings.Repeat("a", n))
-		got, e := w.one(re.ptr, input, 0, 0, make([]nativeSpan, 2), nil)
-		if got != 2 || e != nil {
+		spans := make([]nativeSpan, 2)
+		got, e := w.one(re.ptr, input, 0, 0, spans, nil)
+		if got != 2 || e != nil || spans[1] != (nativeSpan{uint64(n - 1), uint64(n)}) {
 			t.Fatal(n, got, e)
+		}
+		if w.spill != nil || w.smallFrames != nil {
+			t.Fatal("retained a temporary frame buffer")
 		}
 		if size := p2l_scratch_frames(&w.TLS, w.scratch); size > 64<<10 {
 			t.Fatalf("kept %d frame bytes", size)
@@ -98,5 +102,37 @@ func TestGoNestedFrames(t *testing.T) {
 	m, e := re.Find([]byte("xx"), 0)
 	if e != nil || m == nil || m.GroupString(200) != "x" {
 		t.Fatal("nested captures", e)
+	}
+}
+
+// A large pattern can discard its match data at end_match. Recreating it
+// for a smaller pattern must leave room for the worker's full capacity.
+func TestGoRebuildCaptureStorage(t *testing.T) {
+	large := mustCompile(t, strings.Repeat("(a)", 500), CompileOptions{})
+	small := mustCompile(t, "(a)?b", CompileOptions{})
+	w, err := large.borrow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer large.release(w)
+	for _, re := range []*Regexp{large, small, large} {
+		w.unbind()
+		copy(w.blocks[heapSlot:], re.code)
+		input := []byte(strings.Repeat("a", 500))
+		if re == small {
+			input = []byte("b")
+		}
+		spans := make([]nativeSpan, re.groupCount)
+		rc, e := w.one(re.ptr, input, 0, 0, spans, nil)
+		if e != nil || rc <= 0 {
+			t.Fatal(rc, e)
+		}
+		if re == large {
+			if spans[500] != (nativeSpan{499, 500}) || at[p2l_scratch](&w.TLS, w.scratch).Fmd != 0 {
+				t.Fatal("large capture or frame release", spans[500])
+			}
+		} else if spans[1] != (nativeSpan{cUnset, cUnset}) {
+			t.Fatal("stale capture", spans[1])
+		}
 	}
 }
