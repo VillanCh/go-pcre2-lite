@@ -5,14 +5,14 @@
 
 在 Go 中使用 **PCRE2 10.47**，支持前后行断言、反向引用、命名组和可变长后行断言。原生和无 cgo 构建使用相同的 8 位解释器、Unicode 表和匹配限制，均关闭 PCRE2 JIT，无需安装系统 PCRE2。
 
-当前分支在关闭 cgo 时使用纯 Go 移植版。已发布的 v0.2.0 仍使用 WebAssembly。建议复用编译结果，通过 `MatchRecords` 或 `MatchBatch` 批量验证独立记录。两种后端的吞吐取决于表达式和输入分布。详见[性能实测](#性能实测)。
+从 v0.3.0 开始，关闭 cgo 时使用纯 Go 移植版。v0.2.0 使用 WebAssembly。建议复用编译结果，通过 `MatchRecords` 或 `MatchBatch` 批量验证独立记录。两种后端的吞吐取决于表达式和输入分布。详见[性能实测](#性能实测)。
 
 ## 安装
 
 需要 Go 1.22 或更新版本。
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@main
+go get github.com/VillanCh/go-pcre2-lite@v0.3.0
 ```
 
 | 构建方式 | 后端名称 | 运行条件 |

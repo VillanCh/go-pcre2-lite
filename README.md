@@ -5,14 +5,14 @@
 
 Run **PCRE2 10.47** in Go with or without cgo. Both builds use the same 8-bit interpreter, Unicode tables and match limits. The library supports lookaround, backreferences, named captures and variable-length lookbehind. It ships without PCRE2 JIT and needs no system PCRE2 installation.
 
-The current branch uses a pure Go source port when cgo is disabled. The released v0.2.0 still uses WebAssembly. For independent records, reuse a compiled pattern with `MatchRecords` or `MatchBatch`. The faster backend depends on the pattern and input. See [measurements](#measurements).
+Since v0.3.0, builds with cgo disabled use a pure Go port of PCRE2. v0.2.0 used WebAssembly. For independent records, reuse a compiled pattern with `MatchRecords` or `MatchBatch`. The faster backend depends on the pattern and input. See [measurements](#measurements).
 
 ## Install
 
 Go 1.22 or newer is required.
 
 ```sh
-go get github.com/VillanCh/go-pcre2-lite@main
+go get github.com/VillanCh/go-pcre2-lite@v0.3.0
 ```
 
 | Build | Backend | What the application needs |

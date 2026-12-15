@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [v0.3.0](https://github.com/VillanCh/go-pcre2-lite/compare/v0.2.0...v0.3.0) - 2026-12-15
 
 - Port the vendored PCRE2 10.47 compiler, Unicode tables and interpreter to
   Go source for `CGO_ENABLED=0`. The backend name changes from `wasm` to
@@ -13,6 +13,11 @@
 - Share immutable compiled patterns, borrow subjects directly and skip
   result-slice growth for dense single-atom scans. Use compact lookup
   tables for up to four named groups on both backends.
+- On Apple M1 Ultra with Go 1.22.12, the non-cgo short-hit benchmark
+  fell from 376 ns in v0.2.0 to 50 ns. Mixed-length record throughput rose
+  from 1.55 to 17.18 million records/s. The 480,000-match dot scan fell
+  from 79.01 to 6.83 ms and from 54.32 to 30.72 MB of Go heap allocations.
+  Compiling the named pair took 4.31 µs in Go versus 3.05 µs in v0.2.0.
 - Compare both engines on the same PCRE2 corpus, including diagnostics,
   capture spans, global matches and independent records. See the
   [measurements](README.md#measurements) for workload-specific trade-offs.
