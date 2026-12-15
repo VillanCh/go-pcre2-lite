@@ -5,7 +5,7 @@
 
 Run **PCRE2 10.47** in Go with or without cgo. Both builds use the same 8-bit interpreter, Unicode tables and match limits. The library supports lookaround, backreferences, named captures and variable-length lookbehind. It ships without PCRE2 JIT and needs no system PCRE2 installation.
 
-The current branch uses a pure Go source port when cgo is disabled. The released v0.2.0 still uses WebAssembly. For sustained throughput, use the native build and batch independent records with `MatchRecords` or `MatchBatch`. See [measurements](#measurements).
+The current branch uses a pure Go source port when cgo is disabled. The released v0.2.0 still uses WebAssembly. For independent records, reuse a compiled pattern with `MatchRecords` or `MatchBatch`. The faster backend depends on the pattern and input. See [measurements](#measurements).
 
 ## Install
 
@@ -115,26 +115,38 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 
 Apple M1 Ultra, macOS 15.7.4 arm64, Go 1.22.12, one CPU. Median of five 300 ms runs. Input buffers and result storage were prepared before timing. The batch benchmark uses `^(?:x+|汉+)$` in UTF mode. Each batch contains 1,024 records. The mixed case uses one 1,024-byte record per eight records.
 
-| Native throughput, million records/s | Precompiled loop | MatchBatch | MatchRecords |
-|---|---:|---:|---:|
-| All short records match | 7.16 | 13.37 | 14.69 |
-| One match in 16 | 9.98 | 28.85 | 45.66 |
-| Mixed lengths | 3.88 | 4.90 | 5.72 |
-| Lookbehind token verifier, one hit in eight | 4.27 | 5.54 | 6.14 |
+| Throughput, million records/s | Backend | Precompiled loop | MatchBatch | MatchRecords |
+|---|---|---:|---:|---:|
+| All short records match | cgo | 7.29 | 13.70 | 15.95 |
+| All short records match | Go | 30.21 | 31.90 | 31.62 |
+| One match in 16 | cgo | 10.15 | 30.04 | 46.85 |
+| One match in 16 | Go | 35.90 | 38.67 | 38.49 |
+| Mixed lengths | cgo | 3.90 | 4.85 | 5.69 |
+| Mixed lengths | Go | 17.05 | 17.71 | 17.33 |
+| Token lookbehind, one hit in eight | cgo | 4.25 | 5.61 | 6.17 |
+| Token lookbehind, one hit in eight | Go | 17.22 | 18.90 | 17.89 |
 
-On the short cases, the three paths used 1,024, 16 and 1 cgo calls per batch respectively. All three measured zero steady-state Go heap allocations with reused output. Building a contiguous buffer solely for batching adds a copy, so measure against your existing data layout.
+For these short records, the native loop, batch and records calls made 1,024, 16 and 1 cgo calls per batch respectively. With reused output all three APIs measured zero steady-state Go heap allocations on both backends. Preparing a contiguous buffer solely for batching adds a copy.
 
-| Workload | Native | Pure Go |
+| Workload | cgo | Pure Go |
 |---|---:|---:|
-| 1,024 sparse records via MatchRecords | 45.66 M/s | 9.73 M/s |
-| 1,024 mixed records via MatchRecords | 5.72 M/s | 0.80 M/s |
-| 30,000 UTF results via FindAll | 1.82 ms | 11.35 ms |
-| 480,000 UTF results via FindAll | 38.53 ms | 178.05 ms |
+| Compile and close a named pair | 1,389 ns | 4,243 ns |
+| Reuse the pair for a short hit | 165 ns | 52 ns |
+| Same hit with a match limit of 10,000 | 166 ns | 325 ns |
+| Unicode property match | 161 ns | 259 ns |
+| Recursive match | 324 ns | 955 ns |
+| 30,000 UTF results via FindAll | 1.77 ms | 0.63 ms |
+| 480,000 UTF results via FindAll | 37.02 ms | 6.70 ms |
+| Token indices in the full buffer, reused output | 259.7 µs | 47.7 µs |
+
+The [Go fast path](internal/pcre2lite/direct.go) reads PCRE2 bytecode after compilation. It handles a bounded set of literals, classes, possessive runs and assertions. Backreferences, recursion, explicit resource limits, callbacks and unsupported instructions go through the full Go interpreter. The table shows why a speedup on a short hit does not predict performance for a pattern with a limit.
+
+The pair is `(?<key>[a-z]+)=(?<val>[0-9]+)` on `foo=123`. The UTF scan matches `.` against repeated ASCII bytes. For unlimited scans of a single literal or dot, Go can count the results before allocating the output slice. At 480,000 results this run allocated 30.7 MB on the Go heap. The capture buffers remain in small chunks.
 
 Reproduce the batch and scan measurements with either value of `CGO_ENABLED`.
 
 ```sh
-go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
+go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```
 

@@ -5,6 +5,7 @@ package pcre2lite
 import (
 	"bytes"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -18,9 +19,10 @@ type nativeSpan struct{ start, end nativeSize }
 func Version() string { return "PCRE2-Lite (PCRE2 10.47, 8-bit, JIT disabled, Go)" }
 
 type backend struct {
-	mu   sync.RWMutex
-	ptr  uint64
-	code [][]byte
+	mu     sync.RWMutex
+	ptr    uint64
+	code   [][]byte
+	direct atomic.Pointer[directProgram]
 }
 
 type response struct {
@@ -114,6 +116,7 @@ func Compile(pattern string, opts CompileOptions) (*Regexp, error) {
 	}
 	r := &Regexp{pattern: pattern, utf: info.Futf != 0, groupCount: int(info.Fgroups)}
 	r.ptr = info.Fregex
+	r.direct.Store(decodeDirect(w, r.ptr, opts, r.utf))
 	blocks := w.blocks[heapSlot:]
 	for len(blocks) > 0 && blocks[len(blocks)-1] == nil {
 		blocks = blocks[:len(blocks)-1]
@@ -128,6 +131,7 @@ func Compile(pattern string, opts CompileOptions) (*Regexp, error) {
 
 func (r *Regexp) Close() error {
 	r.mu.Lock()
+	r.direct.Store(nil)
 	r.ptr = 0
 	r.code = nil
 	r.mu.Unlock()
@@ -185,6 +189,15 @@ func (w *worker) bind(input []byte, spans []nativeSpan) {
 }
 
 func (r *Regexp) runMatch(input []byte, start int, opts MatchOption, capture bool) ([]Span, int, error) {
+	// The immutable plan owns its bytecode slices. A concurrent Close
+	// prevents new calls but cannot invalidate a plan already loaded.
+	if !capture {
+		if p := r.direct.Load(); p != nil {
+			if rc := p.match(input, start, opts, nil); rc >= 0 {
+				return nil, rc, nil
+			}
+		}
+	}
 	w, e := r.borrow()
 	if e != nil {
 		return nil, 0, e
@@ -193,6 +206,14 @@ func (r *Regexp) runMatch(input []byte, start int, opts MatchOption, capture boo
 	var spans []nativeSpan
 	if capture {
 		spans = scanBuffer(&w.spans, r.groupCount)
+		if p := r.direct.Load(); p != nil {
+			if rc := p.match(input, start, opts, spans); rc >= 0 {
+				if rc == 0 {
+					return nil, 0, nil
+				}
+				return spansToGo(spans), rc, nil
+			}
+		}
 	}
 	rc, e := w.one(r.ptr, input, start, opts, spans, nil)
 	if rc > 0 && capture {
@@ -263,8 +284,30 @@ func (l scanLease) close() { l.re.release(l.w) }
 
 func (l scanLease) read(start int, opts MatchOption, limit, indices int) (int, bool, int, MatchOption, error) {
 	w := l.w
+	if p := l.re.direct.Load(); p != nil {
+		stride := l.re.groupCount
+		if indices != 0 {
+			stride = 1
+		}
+		if n, next := p.scan(w.blocks[inputSlot], start, opts, l.buf[:limit*stride], stride); n >= 0 {
+			var resume MatchOption
+			if p.utf {
+				resume = MatchNoUTFCheck
+			}
+			return n, n == limit, next, resume, nil
+		}
+	}
 	rc := p2l_match_all(&w.TLS, l.re.ptr, inputAddr, uint64(len(w.blocks[inputSlot])), uint64(start), uint32(opts), w.scratch, outputAddr, uint64(len(l.buf)), uint64(limit), int32(indices), resultAddr, resultAddr+8, resultAddr+16, errorAddr)
 	return int(w.result.count), rc == 1, int(w.result.next), MatchOption(w.result.options), w.check(rc)
+}
+
+func (w *worker) boolean(p *directProgram, ptr uint64, input []byte) (int, error) {
+	if p != nil {
+		if rc := p.match(input, 0, 0, nil); rc >= 0 {
+			return rc, nil
+		}
+	}
+	return w.one(ptr, input, 0, 0, nil, nil)
 }
 
 func (r *Regexp) runRecords(out []bool, data []byte, ends []int, start int) ([]bool, error) {
@@ -273,11 +316,12 @@ func (r *Regexp) runRecords(out []bool, data []byte, ends []int, start int) ([]b
 		return out, e
 	}
 	defer r.release(w)
+	p := r.direct.Load()
 	for _, end := range ends {
 		if end < start || end > len(data) {
 			return out, ErrBadOffset
 		}
-		rc, e := w.one(r.ptr, data[start:end], 0, 0, nil, nil)
+		rc, e := w.boolean(p, r.ptr, data[start:end])
 		if e != nil {
 			return out, e
 		}
@@ -300,8 +344,9 @@ func (r *Regexp) MatchBatch(dst []bool, inputs [][]byte) ([]bool, error) {
 		return out, e
 	}
 	defer r.release(w)
+	p := r.direct.Load()
 	for _, input := range inputs {
-		rc, e := w.one(r.ptr, input, 0, 0, nil, nil)
+		rc, e := w.boolean(p, r.ptr, input)
 		if e != nil {
 			return out, e
 		}

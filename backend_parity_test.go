@@ -66,6 +66,44 @@ func TestBackendTrace(t *testing.T) {
 			re.Close()
 		}
 	}
+	// Include executions without explicit limits. These also exercise the
+	// Go specialization of PCRE2 bytecode, including ordered alternatives,
+	// auto-possessive runs, assert windows, capture output and UTF errors.
+	for _, pattern := range []string{
+		".", "(?s).", "^.$", "漢", "a|b|c", "(?:a|ab)c", "^(?:x+|汉+)$",
+		"(?<key>[a-z]+)=(?<val>[0-9]+)", "(?<=token=)[a-f0-9]{16}(?=&|$)",
+		"(?<=aa)ab", "a(?=b|c)", "\\Aabc\\z", "ab\\Z", "[a-z]{2}", "(a){2}", "a{2}b",
+		"[a-z]++[a-z]", "(*UTF)汉", "(*CRLF).", "(*LIMIT_MATCH=1)x",
+	} {
+		for _, opts := range []lib.CompileOptions{{}, {UTF: true}, {UTF: true, UCP: true, DollarEndOnly: true}} {
+			re := compile(pattern, opts)
+			if re == nil {
+				t.Fatal(pattern)
+			}
+			inputs := [][]byte{nil, []byte("a"), []byte("abc"), []byte("aaab"), []byte("x\n"), []byte("ab\n"), []byte("汉汉"), []byte("a=1,z=2"), []byte("token=abcdef0123456789&"), []byte("a\xff"), []byte("x\x00")}
+			var data []byte
+			var ends []int
+			for _, in := range inputs {
+				data = append(data, in...)
+				ends = append(ends, len(data))
+				find(re, in, 0, 0)
+				find(re, in, len(in)/2, 0)
+				find(re, in, len(in), 0)
+				hit, e := re.Match(in)
+				fmt.Fprintln(w, hit, e)
+				all, e := re.FindAll(in, -1)
+				for _, m := range all {
+					fmt.Fprint(w, m.Groups)
+				}
+				fmt.Fprintln(w, e)
+			}
+			hits, e := re.MatchRecords(nil, data, ends)
+			fmt.Fprintln(w, hits, e)
+			hits, e = re.MatchBatch(nil, inputs)
+			fmt.Fprintln(w, hits, e)
+			re.Close()
+		}
+	}
 	rng := rand.New(rand.NewSource(1047))
 	for i := 0; i < 2000; i++ {
 		pat, in := randomStressPattern(rng), []byte(randomStressInput(rng))

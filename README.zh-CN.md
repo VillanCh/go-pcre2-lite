@@ -5,7 +5,7 @@
 
 在 Go 中使用 **PCRE2 10.47**，支持前后行断言、反向引用、命名组和可变长后行断言。原生和无 cgo 构建使用相同的 8 位解释器、Unicode 表和匹配限制，均关闭 PCRE2 JIT，无需安装系统 PCRE2。
 
-当前分支在关闭 cgo 时使用纯 Go 移植版。已发布的 v0.2.0 仍使用 WebAssembly。持续高吞吐场景建议启用 cgo，并通过 `MatchRecords` 或 `MatchBatch` 批量验证独立记录。详见[性能实测](#性能实测)。
+当前分支在关闭 cgo 时使用纯 Go 移植版。已发布的 v0.2.0 仍使用 WebAssembly。建议复用编译结果，通过 `MatchRecords` 或 `MatchBatch` 批量验证独立记录。两种后端的吞吐取决于表达式和输入分布。详见[性能实测](#性能实测)。
 
 ## 安装
 
@@ -115,26 +115,38 @@ spans, err = re.FindAllByteIndexInto(spans[:0], []byte("next"), -1)
 
 Apple M1 Ultra、macOS 15.7.4 arm64、Go 1.22.12，单核运行。每轮 300 ms，取 5 轮中位数。输入和结果缓冲均提前准备。批量场景使用 UTF 模式 `^(?:x+|汉+)$`，每批 1,024 条记录。混合输入每 8 条中有一条长 1,024 字节。
 
-| 原生吞吐，万条/秒 | 预编译逐条 | MatchBatch | MatchRecords |
-|---|---:|---:|---:|
-| 短记录全命中 | 716 | 1,337 | 1,469 |
-| 每 16 条命中 1 条 | 998 | 2,885 | 4,566 |
-| 长短混合 | 388 | 490 | 572 |
-| token 后行断言，每 8 条命中 1 条 | 427 | 554 | 614 |
+| 吞吐，万条/秒 | 后端 | 预编译逐条 | MatchBatch | MatchRecords |
+|---|---|---:|---:|---:|
+| 短记录全命中 | cgo | 729 | 1,370 | 1,595 |
+| 短记录全命中 | 纯 Go | 3,021 | 3,190 | 3,162 |
+| 每 16 条命中 1 条 | cgo | 1,015 | 3,004 | 4,685 |
+| 每 16 条命中 1 条 | 纯 Go | 3,590 | 3,867 | 3,849 |
+| 长短混合 | cgo | 390 | 485 | 569 |
+| 长短混合 | 纯 Go | 1,705 | 1,771 | 1,733 |
+| token 后行断言，每 8 条命中 1 条 | cgo | 425 | 561 | 617 |
+| token 后行断言，每 8 条命中 1 条 | 纯 Go | 1,722 | 1,890 | 1,789 |
 
-短记录场景中，三条路径每批分别跨越 cgo 边界 1,024 次、16 次和 1 次。复用输出后，三者稳定运行时均为零 Go 堆分配。专门拼接连续缓冲区会引入额外复制，建议按上游实际数据布局选择接口。
+短记录场景中，原生后端的三条路径每批分别跨越 cgo 边界 1,024 次、16 次和 1 次。复用输出后，两种后端的三种接口在稳定运行时均为零 Go 堆分配。专门拼接连续缓冲区会引入额外复制。
 
-| 场景 | 原生 | 纯 Go |
+| 场景 | cgo | 纯 Go |
 |---|---:|---:|
-| 1,024 条稀疏命中 MatchRecords | 4,566 万条/秒 | 973 万条/秒 |
-| 1,024 条长短混合 MatchRecords | 572 万条/秒 | 80 万条/秒 |
-| 3 万条 UTF 结果 FindAll | 1.82 ms | 11.35 ms |
-| 48 万条 UTF 结果 FindAll | 38.53 ms | 178.05 ms |
+| 编译并关闭命名键值对 | 1,389 ns | 4,243 ns |
+| 复用键值对，短输入命中 | 165 ns | 52 ns |
+| 同一输入，匹配上限为 10,000 | 166 ns | 325 ns |
+| Unicode 属性匹配 | 161 ns | 259 ns |
+| 递归匹配 | 324 ns | 955 ns |
+| 3 万条 UTF 结果 FindAll | 1.77 ms | 0.63 ms |
+| 48 万条 UTF 结果 FindAll | 37.02 ms | 6.70 ms |
+| 连续缓冲区 token 索引，复用输出 | 259.7 µs | 47.7 µs |
+
+[纯 Go 快速路径](internal/pcre2lite/direct.go) 在编译后读取 PCRE2 指令，直接执行部分字面量、字符类、占有式重复和断言。反向引用、递归、显式资源上限、回调和未覆盖的指令都走完整 Go 解释器。设置匹配上限会改变执行路径，建议按生产环境的实际配置测试。
+
+键值对使用 `(?<key>[a-z]+)=(?<val>[0-9]+)` 匹配 `foo=123`。UTF 扫描使用 `.` 匹配重复的 ASCII 字节。单个字面量或点号的无限制扫描可以先计数再分配结果切片。48 万条结果的纯 Go 测试累计分配约 30.7 MB，捕获区仍按小批次分配。
 
 设定 `CGO_ENABLED` 后可分别复测两种后端。
 
 ```sh
-go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
+go test -run '^$' -bench '^BenchmarkMatchBatch$/^(hit|sparse|mixed)$/^1024$/|^BenchmarkRecordVerifier$|^BenchmarkScan$/^UTF$/^(30000|480000)$|^BenchmarkInterpreter$|^BenchmarkCompileAndReuse$' -benchmem -cpu=1 -count=5 -benchtime=300ms .
 go test -run '^$' -bench Parallel -benchmem -cpu=1,4,8,16 -count=3 -benchtime=300ms .
 ```
 

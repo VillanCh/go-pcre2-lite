@@ -229,6 +229,9 @@ func (r *Regexp) beginScan(input []byte, n int) (scanLease, error) {
 	return scanLease{r, ms, input, scanBuffer(&ms.scan, n)}, nil
 }
 
+// The native engine does not predecode single atoms.
+func (l scanLease) atomCount([]byte) int { return 0 }
+
 func (l scanLease) close() { l.re.release(l.ms) }
 
 func (l scanLease) read(start int, opts MatchOption, maxMatches, indexOnly int) (n int, more bool, next int, nextOpts MatchOption, err error) {

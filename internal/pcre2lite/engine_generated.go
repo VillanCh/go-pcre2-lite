@@ -4,6 +4,8 @@
 
 package pcre2lite
 
+import "unicode/utf8"
+
 const __ccgo_ts uint64 = 1 << 32
 const addr__pcre2_default_compile_context_8 uint64 = 2 << 32
 const addr__pcre2_default_match_context_8 uint64 = 3 << 32
@@ -21152,10 +21154,16 @@ Returns:        MATCH_MATCH if matched            )  these values are >= 0
 
 func match(tls *TLS, start_eptr PCRE2_SPTR8, start_ecode PCRE2_SPTR8, top_bracket uint16_t, frame_size size_t, match_data uint64, mb uint64) (r int32) {
 	bp := tls.Alloc(48)
+	defer tls.Free(48)
+	return matchBody(tls, start_eptr, start_ecode, top_bracket, frame_size, match_data, mb, bp)
+}
+
+func matchBody(tls *TLS, start_eptr PCRE2_SPTR8, start_ecode PCRE2_SPTR8, top_bracket uint16_t, frame_size size_t, match_data uint64, mb uint64, bp uint64) (r int32) {
+
 	block := at[match_block_8](tls, mb)
 	md := at[pcre2_match_data_8](tls, match_data)
 	var frame *heapframe
-	defer tls.Free(48)
+
 	var F, N, P, assert_accept_frame, cp, cp1, cp2, cp3, frames_top, new1, prop, prop1, prop2, prop3, prop4, prop5, prop6, v170, v3 uint64
 	var available, cc, cc1, cc2, cc3, cc4, cc5, cc6, cc7, cc8, cc9, ch, ch1, ch2, chartype, d, d1, d2, d3, d4, d5, dc, extra_size, fc, group_frame_type, i, number, othercase, reptype, y, v2 uint32_t
 	var bracode, branch_end, branch_start, ecode, fptr, lastptr, next_ecode, next_ecode1, next_ecode2, nextptr, slot, slot1, slot2, slot3, v1, v169 PCRE2_SPTR8
@@ -21829,18 +21837,18 @@ _14:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)
-					*(at[size_t](tls, F+24)) += uint64(2)
+					frame.Flength += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)
-						*(at[size_t](tls, F+24)) += uint64(3)
+						frame.Flength += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)
-							*(at[size_t](tls, F+24)) += uint64(4)
+							frame.Flength += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+5)))&uint32(0x3f)
-							*(at[size_t](tls, F+24)) += uint64(5)
+							frame.Flength += uint64(5)
 						}
 					}
 				}
@@ -21925,18 +21933,18 @@ _15:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)
-					*(at[size_t](tls, F+24)) += uint64(2)
+					frame.Flength += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)
-						*(at[size_t](tls, F+24)) += uint64(3)
+						frame.Flength += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)
-							*(at[size_t](tls, F+24)) += uint64(4)
+							frame.Flength += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+5)))&uint32(0x3f)
-							*(at[size_t](tls, F+24)) += uint64(5)
+							frame.Flength += uint64(5)
 						}
 					}
 				}
@@ -21966,18 +21974,18 @@ _15:
 				} else {
 					if dc&uint32(0x10) == uint32(0) {
 						dc = dc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if dc&uint32(0x08) == uint32(0) {
 							dc = dc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if dc&uint32(0x04) == uint32(0) {
 								dc = dc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								dc = dc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
@@ -22074,18 +22082,18 @@ _16:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+					frame.Feptr += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+						frame.Feptr += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+							frame.Feptr += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+							frame.Feptr += uint64(5)
 						}
 					}
 				}
@@ -22151,8 +22159,8 @@ _19:
 _18:
 	;
 	v2 = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-	*(at[uint32_t](tls, F+56+1*4)) = v2
-	*(at[uint32_t](tls, F+56)) = v2
+	frame.Ftemp_32[1] = v2
+	frame.Ftemp_32[0] = v2
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATCHAR
 _21:
@@ -22160,8 +22168,8 @@ _21:
 _20:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATCHAR
 _23:
@@ -22169,8 +22177,8 @@ _23:
 _22:
 	;
 	reptype = uint32(REPTYPE_MAX)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATCHAR
 _25:
@@ -22178,8 +22186,8 @@ _25:
 _24:
 	;
 	reptype = uint32(REPTYPE_MIN)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATCHAR
 _27:
@@ -22187,8 +22195,8 @@ _27:
 _26:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATCHAR
 _29:
@@ -22196,8 +22204,8 @@ _29:
 _28:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(1)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(1)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATCHAR
 _31:
@@ -22205,8 +22213,8 @@ _31:
 _30:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(1)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(1)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATCHAR
 _43:
@@ -22241,8 +22249,8 @@ _32:
 		v165 = int32(OP_STARI)
 	}
 	fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - v165)
-	*(at[uint32_t](tls, F+56)) = rep_min[fc]
-	*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+	frame.Ftemp_32[0] = rep_min[fc]
+	frame.Ftemp_32[1] = rep_max[fc]
 	reptype = rep_typ[fc]
 	/* Common code for all repeated single-character matches. We first check
 	   for the minimum number of characters. If the minimum equals the maximum, we
@@ -22265,7 +22273,7 @@ REPEATCHAR:
 		goto _195
 	}
 	frame.Flength = uint64(1)
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Fecode
+	frame.Ftemp_sptr[1] = frame.Fecode
 	fc = uint32(*(octet(tls, frame.Fecode)))
 	if fc >= uint32(0xc0) {
 		if fc&uint32(0x20) == uint32(0) {
@@ -22274,18 +22282,18 @@ REPEATCHAR:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)
-				*(at[size_t](tls, F+24)) += uint64(2)
+				frame.Flength += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)
-					*(at[size_t](tls, F+24)) += uint64(3)
+					frame.Flength += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)
-						*(at[size_t](tls, F+24)) += uint64(4)
+						frame.Flength += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+5)))&uint32(0x3f)
-						*(at[size_t](tls, F+24)) += uint64(5)
+						frame.Flength += uint64(5)
 					}
 				}
 			}
@@ -22307,14 +22315,14 @@ REPEATCHAR:
 	}
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
-		if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, *(at[PCRE2_SPTR8](tls, F+8+1*8)), frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-			*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Flength)
+		if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, frame.Ftemp_sptr[1], frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
+			frame.Feptr += uint64(frame.Flength)
 		} else {
 			if frame.Ftemp_size > uint64(0) && frame.Feptr <= block.Fend_subject-uint64(frame.Ftemp_size) && memcmp(tls, frame.Feptr, F+74, frame.Ftemp_size*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Ftemp_size)
+				frame.Feptr += uint64(frame.Ftemp_size)
 			} else {
 				if frame.Feptr >= block.Fend_subject {
 					if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
@@ -22333,7 +22341,7 @@ REPEATCHAR:
 		;
 		i = i + 1
 	}
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	if !(reptype == uint32(REPTYPE_MIN)) {
@@ -22362,15 +22370,15 @@ _206:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, *(at[PCRE2_SPTR8](tls, F+8+1*8)), frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Flength)
+	if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, frame.Ftemp_sptr[1], frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
+		frame.Feptr += uint64(frame.Flength)
 	} else {
 		if frame.Ftemp_size > uint64(0) && frame.Feptr <= block.Fend_subject-uint64(frame.Ftemp_size) && memcmp(tls, frame.Feptr, F+74, frame.Ftemp_size*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-			*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Ftemp_size)
+			frame.Feptr += uint64(frame.Ftemp_size)
 		} else {
 			if frame.Feptr >= block.Fend_subject {
 				if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
@@ -22393,17 +22401,17 @@ _204:
 
 _201:
 	; /* Maximize */
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
-	i = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
-		if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, *(at[PCRE2_SPTR8](tls, F+8+1*8)), frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-			*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Flength)
+		if frame.Feptr <= block.Fend_subject-uint64(frame.Flength) && memcmp(tls, frame.Feptr, frame.Ftemp_sptr[1], frame.Flength*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
+			frame.Feptr += uint64(frame.Flength)
 		} else {
 			if frame.Ftemp_size > uint64(0) && frame.Feptr <= block.Fend_subject-uint64(frame.Ftemp_size) && memcmp(tls, frame.Feptr, F+74, frame.Ftemp_size*Uint64FromInt32(Int32FromInt32(PCRE2_CODE_UNIT_WIDTH)/Int32FromInt32(8))) == 0 {
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(frame.Ftemp_size)
+				frame.Feptr += uint64(frame.Ftemp_size)
 			} else {
 				if frame.Feptr >= block.Fend_subject {
 					if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
@@ -22429,7 +22437,7 @@ _201:
 	}
 _215:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _213
 	}
 
@@ -22469,7 +22477,7 @@ _197:
 	;
 	/* Length of UTF character is 1. Put it into the preserved variable and
 	   fall through to the non-UTF code. */
-	*(at[uint32_t](tls, F+56+2*4)) = fc
+	frame.Ftemp_32[2] = fc
 	goto _196
 _195:
 	;
@@ -22477,22 +22485,22 @@ _195:
 	   above, using Unicode casing if either UTF or UCP is set. */
 	v1 = frame.Fecode
 	frame.Fecode++
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(*(octet(tls, v1)))
+	frame.Ftemp_32[2] = uint32(*(octet(tls, v1)))
 _196:
 	;
 	/* Caseless comparison */
 	if !(Int32FromUint8(frame.Fop) >= int32(OP_STARI)) {
 		goto _221
 	}
-	if ucp != 0 && !(utf != 0) && *(at[uint32_t](tls, F+56+2*4)) > uint32(127) {
-		*(at[uint32_t](tls, F+56+3*4)) = Uint32FromInt32(Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))) + (at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(*(at[uint32_t](tls, F+56+2*4)))/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(*(at[uint32_t](tls, F+56+2*4)))%int32(UCD_BLOCK_SIZE)])*12)).Fother_case)
+	if ucp != 0 && !(utf != 0) && frame.Ftemp_32[2] > uint32(127) {
+		frame.Ftemp_32[3] = Uint32FromInt32(Int32FromUint32(frame.Ftemp_32[2]) + (at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(frame.Ftemp_32[2])/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(frame.Ftemp_32[2])%int32(UCD_BLOCK_SIZE)])*12)).Fother_case)
 	} else {
 		/* Lc will be < 128 in UTF-8 mode. */
-		*(at[uint32_t](tls, F+56+3*4)) = uint32(*(octet(tls, block.Ffcc+uint64(*(at[uint32_t](tls, F+56+2*4))))))
+		frame.Ftemp_32[3] = uint32(*(octet(tls, block.Ffcc+uint64(frame.Ftemp_32[2]))))
 	}
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
 		/* Faster than PCRE2_UCHAR */
@@ -22507,7 +22515,7 @@ _196:
 			goto RETURN_SWITCH
 		}
 		cc2 = uint32(*(octet(tls, frame.Feptr)))
-		if *(at[uint32_t](tls, F+56+2*4)) != cc2 && *(at[uint32_t](tls, F+56+3*4)) != cc2 {
+		if frame.Ftemp_32[2] != cc2 && frame.Ftemp_32[3] != cc2 {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -22517,7 +22525,7 @@ _196:
 		;
 		i = i + 1
 	}
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	if !(reptype == uint32(REPTYPE_MIN)) {
@@ -22547,7 +22555,7 @@ _229:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -22562,7 +22570,7 @@ _229:
 		goto RETURN_SWITCH
 	}
 	cc3 = uint32(*(octet(tls, frame.Feptr)))
-	if *(at[uint32_t](tls, F+56+2*4)) != cc3 && *(at[uint32_t](tls, F+56+3*4)) != cc3 {
+	if frame.Ftemp_32[2] != cc3 && frame.Ftemp_32[3] != cc3 {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -22576,10 +22584,10 @@ _227:
 
 _224:
 	; /* Maximize */
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
-	i = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		/* Faster than PCRE2_UCHAR */
@@ -22593,7 +22601,7 @@ _224:
 			break
 		}
 		cc4 = uint32(*(octet(tls, frame.Feptr)))
-		if *(at[uint32_t](tls, F+56+2*4)) != cc4 && *(at[uint32_t](tls, F+56+3*4)) != cc4 {
+		if frame.Ftemp_32[2] != cc4 && frame.Ftemp_32[3] != cc4 {
 			break
 		}
 		frame.Feptr = frame.Feptr + 1
@@ -22607,7 +22615,7 @@ _224:
 	}
 _238:
 	;
-	if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr == frame.Ftemp_sptr[0] {
 		goto _236
 	}
 
@@ -22644,7 +22652,7 @@ _221:
 	;
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -22659,7 +22667,7 @@ _221:
 		}
 		v1 = frame.Feptr
 		frame.Feptr++
-		if *(at[uint32_t](tls, F+56+2*4)) != uint32(*(octet(tls, v1))) {
+		if frame.Ftemp_32[2] != uint32(*(octet(tls, v1))) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -22668,7 +22676,7 @@ _221:
 		;
 		i = i + 1
 	}
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	if !(reptype == uint32(REPTYPE_MIN)) {
@@ -22697,7 +22705,7 @@ _250:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -22713,7 +22721,7 @@ _250:
 	}
 	v1 = frame.Feptr
 	frame.Feptr++
-	if *(at[uint32_t](tls, F+56+2*4)) != uint32(*(octet(tls, v1))) {
+	if frame.Ftemp_32[2] != uint32(*(octet(tls, v1))) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -22726,10 +22734,10 @@ _248:
 
 _245:
 	; /* Maximize */
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
-	i = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -22741,7 +22749,7 @@ _245:
 			}
 			break
 		}
-		if *(at[uint32_t](tls, F+56+2*4)) != uint32(*(octet(tls, frame.Feptr))) {
+		if frame.Ftemp_32[2] != uint32(*(octet(tls, frame.Feptr))) {
 			break
 		}
 		frame.Feptr = frame.Feptr + 1
@@ -22755,7 +22763,7 @@ _245:
 	}
 _261:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _259
 	}
 
@@ -22802,16 +22810,16 @@ _45:
 _44:
 	;
 	v2 = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-	*(at[uint32_t](tls, F+56+1*4)) = v2
-	*(at[uint32_t](tls, F+56)) = v2
+	frame.Ftemp_32[1] = v2
+	frame.Ftemp_32[0] = v2
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATNOTCHAR
 _47:
 	;
 _46:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	reptype = uint32(REPTYPE_MAX)
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATNOTCHAR
@@ -22819,8 +22827,8 @@ _49:
 	;
 _48:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	reptype = uint32(REPTYPE_MIN)
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATNOTCHAR
@@ -22829,8 +22837,8 @@ _51:
 _50:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATNOTCHAR
 _53:
@@ -22838,8 +22846,8 @@ _53:
 _52:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(1)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(1)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATNOTCHAR
 _55:
@@ -22847,8 +22855,8 @@ _55:
 _54:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(1)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(1)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATNOTCHAR
 _57:
@@ -22856,8 +22864,8 @@ _57:
 _56:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATNOTCHAR
 _69:
@@ -22892,8 +22900,8 @@ _58:
 		v165 = int32(OP_NOTSTAR)
 	}
 	fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - v165)
-	*(at[uint32_t](tls, F+56)) = rep_min[fc]
-	*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+	frame.Ftemp_32[0] = rep_min[fc]
+	frame.Ftemp_32[1] = rep_max[fc]
 	reptype = rep_typ[fc]
 	/* Common code for all repeated single-character non-matches. */
 	goto REPEATNOTCHAR
@@ -22901,26 +22909,26 @@ REPEATNOTCHAR:
 	;
 	v1 = frame.Fecode
 	frame.Fecode++
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(*(octet(tls, v1)))
-	if utf != 0 && *(at[uint32_t](tls, F+56+2*4)) >= uint32(0xc0) {
-		if *(at[uint32_t](tls, F+56+2*4))&uint32(0x20) == uint32(0) {
+	frame.Ftemp_32[2] = uint32(*(octet(tls, v1)))
+	if utf != 0 && frame.Ftemp_32[2] >= uint32(0xc0) {
+		if frame.Ftemp_32[2]&uint32(0x20) == uint32(0) {
 			v1 = frame.Fecode
 			frame.Fecode++
-			*(at[uint32_t](tls, F+56+2*4)) = *(at[uint32_t](tls, F+56+2*4))&uint32(0x1f)<<int32(6) | uint32(*(octet(tls, v1)))&uint32(0x3f)
+			frame.Ftemp_32[2] = frame.Ftemp_32[2]&uint32(0x1f)<<int32(6) | uint32(*(octet(tls, v1)))&uint32(0x3f)
 		} else {
-			if *(at[uint32_t](tls, F+56+2*4))&uint32(0x10) == uint32(0) {
-				*(at[uint32_t](tls, F+56+2*4)) = *(at[uint32_t](tls, F+56+2*4))&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)
+			if frame.Ftemp_32[2]&uint32(0x10) == uint32(0) {
+				frame.Ftemp_32[2] = frame.Ftemp_32[2]&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)
 				frame.Fecode += uint64(2)
 			} else {
-				if *(at[uint32_t](tls, F+56+2*4))&uint32(0x08) == uint32(0) {
-					*(at[uint32_t](tls, F+56+2*4)) = *(at[uint32_t](tls, F+56+2*4))&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)
+				if frame.Ftemp_32[2]&uint32(0x08) == uint32(0) {
+					frame.Ftemp_32[2] = frame.Ftemp_32[2]&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)
 					frame.Fecode += uint64(3)
 				} else {
-					if *(at[uint32_t](tls, F+56+2*4))&uint32(0x04) == uint32(0) {
-						*(at[uint32_t](tls, F+56+2*4)) = *(at[uint32_t](tls, F+56+2*4))&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)
+					if frame.Ftemp_32[2]&uint32(0x04) == uint32(0) {
+						frame.Ftemp_32[2] = frame.Ftemp_32[2]&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)
 						frame.Fecode += uint64(4)
 					} else {
-						*(at[uint32_t](tls, F+56+2*4)) = *(at[uint32_t](tls, F+56+2*4))&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)
+						frame.Ftemp_32[2] = frame.Ftemp_32[2]&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Fecode)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Fecode+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Fecode+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Fecode+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Fecode+4)))&uint32(0x3f)
 						frame.Fecode += uint64(5)
 					}
 				}
@@ -22937,15 +22945,15 @@ REPEATNOTCHAR:
 	if !(Int32FromUint8(frame.Fop) >= int32(OP_NOTSTARI)) {
 		goto _273
 	} /* Caseless */
-	if (utf != 0 || ucp != 0) && *(at[uint32_t](tls, F+56+2*4)) > uint32(127) {
-		*(at[uint32_t](tls, F+56+3*4)) = Uint32FromInt32(Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))) + (at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(*(at[uint32_t](tls, F+56+2*4)))/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(*(at[uint32_t](tls, F+56+2*4)))%int32(UCD_BLOCK_SIZE)])*12)).Fother_case)
+	if (utf != 0 || ucp != 0) && frame.Ftemp_32[2] > uint32(127) {
+		frame.Ftemp_32[3] = Uint32FromInt32(Int32FromUint32(frame.Ftemp_32[2]) + (at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(frame.Ftemp_32[2])/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(frame.Ftemp_32[2])%int32(UCD_BLOCK_SIZE)])*12)).Fother_case)
 	} else {
-		*(at[uint32_t](tls, F+56+3*4)) = uint32(*(octet(tls, block.Ffcc+uint64(*(at[uint32_t](tls, F+56+2*4))))))
+		frame.Ftemp_32[3] = uint32(*(octet(tls, block.Ffcc+uint64(frame.Ftemp_32[2]))))
 	} /* Other case from table */
 	if utf != 0 {
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -22969,24 +22977,24 @@ REPEATNOTCHAR:
 				} else {
 					if d&uint32(0x10) == uint32(0) {
 						d = d&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if d&uint32(0x08) == uint32(0) {
 							d = d&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if d&uint32(0x04) == uint32(0) {
 								d = d&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								d = d&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
 				}
 			}
-			if *(at[uint32_t](tls, F+56+2*4)) == d || *(at[uint32_t](tls, F+56+3*4)) == d {
+			if frame.Ftemp_32[2] == d || frame.Ftemp_32[3] == d {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -22999,7 +23007,7 @@ REPEATNOTCHAR:
 		/* Not UTF mode */
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -23012,7 +23020,7 @@ REPEATNOTCHAR:
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
-			if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, frame.Feptr))) || *(at[uint32_t](tls, F+56+3*4)) == uint32(*(octet(tls, frame.Feptr))) {
+			if frame.Ftemp_32[2] == uint32(*(octet(tls, frame.Feptr))) || frame.Ftemp_32[3] == uint32(*(octet(tls, frame.Feptr))) {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -23023,7 +23031,7 @@ REPEATNOTCHAR:
 			i = i + 1
 		}
 	}
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	} /* Finished for exact count */
 	if !(reptype == uint32(REPTYPE_MIN)) {
@@ -23055,7 +23063,7 @@ _288:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23080,24 +23088,24 @@ _288:
 		} else {
 			if d1&uint32(0x10) == uint32(0) {
 				d1 = d1&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if d1&uint32(0x08) == uint32(0) {
 					d1 = d1&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if d1&uint32(0x04) == uint32(0) {
 						d1 = d1&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						d1 = d1&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if *(at[uint32_t](tls, F+56+2*4)) == d1 || *(at[uint32_t](tls, F+56+3*4)) == d1 {
+	if frame.Ftemp_32[2] == d1 || frame.Ftemp_32[3] == d1 {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23132,7 +23140,7 @@ _300:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23146,7 +23154,7 @@ _300:
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, frame.Feptr))) || *(at[uint32_t](tls, F+56+3*4)) == uint32(*(octet(tls, frame.Feptr))) {
+	if frame.Ftemp_32[2] == uint32(*(octet(tls, frame.Feptr))) || frame.Ftemp_32[3] == uint32(*(octet(tls, frame.Feptr))) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23160,13 +23168,13 @@ _298:
 
 _281:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
+	frame.Ftemp_sptr[0] = frame.Feptr
 	if !(utf != 0) {
 		goto _305
 	}
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len1 = int32(1)
@@ -23204,10 +23212,10 @@ _281:
 				}
 			}
 		}
-		if *(at[uint32_t](tls, F+56+2*4)) == d2 || *(at[uint32_t](tls, F+56+3*4)) == d2 {
+		if frame.Ftemp_32[2] == d2 || frame.Ftemp_32[3] == d2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len1)
+		frame.Feptr += uint64(len1)
 		goto _307
 	_307:
 		;
@@ -23221,7 +23229,7 @@ _281:
 	}
 _311:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _309
 	}
 
@@ -23259,9 +23267,9 @@ _308:
 _305:
 	;
 	/* Not UTF mode */
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -23273,7 +23281,7 @@ _305:
 			}
 			break
 		}
-		if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, frame.Feptr))) || *(at[uint32_t](tls, F+56+3*4)) == uint32(*(octet(tls, frame.Feptr))) {
+		if frame.Ftemp_32[2] == uint32(*(octet(tls, frame.Feptr))) || frame.Ftemp_32[3] == uint32(*(octet(tls, frame.Feptr))) {
 			break
 		}
 		frame.Feptr = frame.Feptr + 1
@@ -23287,7 +23295,7 @@ _305:
 	}
 _319:
 	;
-	if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr == frame.Ftemp_sptr[0] {
 		goto _317
 	}
 
@@ -23327,7 +23335,7 @@ _273:
 	if utf != 0 {
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -23351,24 +23359,24 @@ _273:
 				} else {
 					if d3&uint32(0x10) == uint32(0) {
 						d3 = d3&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if d3&uint32(0x08) == uint32(0) {
 							d3 = d3&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if d3&uint32(0x04) == uint32(0) {
 								d3 = d3&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								d3 = d3&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
 				}
 			}
-			if *(at[uint32_t](tls, F+56+2*4)) == d3 {
+			if frame.Ftemp_32[2] == d3 {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -23381,7 +23389,7 @@ _273:
 		/* Not UTF mode */
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -23396,7 +23404,7 @@ _273:
 			}
 			v1 = frame.Feptr
 			frame.Feptr++
-			if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, v1))) {
+			if frame.Ftemp_32[2] == uint32(*(octet(tls, v1))) {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -23406,7 +23414,7 @@ _273:
 			i = i + 1
 		}
 	}
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	if !(reptype == uint32(REPTYPE_MIN)) {
@@ -23438,7 +23446,7 @@ _338:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23463,24 +23471,24 @@ _338:
 		} else {
 			if d4&uint32(0x10) == uint32(0) {
 				d4 = d4&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if d4&uint32(0x08) == uint32(0) {
 					d4 = d4&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if d4&uint32(0x04) == uint32(0) {
 						d4 = d4&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						d4 = d4&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if *(at[uint32_t](tls, F+56+2*4)) == d4 {
+	if frame.Ftemp_32[2] == d4 {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23515,7 +23523,7 @@ _350:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23531,7 +23539,7 @@ _350:
 	}
 	v1 = frame.Feptr
 	frame.Feptr++
-	if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, v1))) {
+	if frame.Ftemp_32[2] == uint32(*(octet(tls, v1))) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23544,13 +23552,13 @@ _348:
 
 _331:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
+	frame.Ftemp_sptr[0] = frame.Feptr
 	if !(utf != 0) {
 		goto _357
 	}
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len11 = int32(1)
@@ -23588,10 +23596,10 @@ _331:
 				}
 			}
 		}
-		if *(at[uint32_t](tls, F+56+2*4)) == d5 {
+		if frame.Ftemp_32[2] == d5 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len11)
+		frame.Feptr += uint64(len11)
 		goto _359
 	_359:
 		;
@@ -23605,7 +23613,7 @@ _331:
 	}
 _363:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _361
 	}
 
@@ -23643,9 +23651,9 @@ _360:
 _357:
 	;
 	/* Not UTF mode */
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -23657,7 +23665,7 @@ _357:
 			}
 			break
 		}
-		if *(at[uint32_t](tls, F+56+2*4)) == uint32(*(octet(tls, frame.Feptr))) {
+		if frame.Ftemp_32[2] == uint32(*(octet(tls, frame.Feptr))) {
 			break
 		}
 		frame.Feptr = frame.Feptr + 1
@@ -23671,7 +23679,7 @@ _357:
 	}
 _371:
 	;
-	if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr == frame.Ftemp_sptr[0] {
 		goto _369
 	}
 
@@ -23719,7 +23727,7 @@ _71:
 	;
 _70:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Fecode + uint64(1)                         /* Save for matching */
+	frame.Ftemp_sptr[1] = frame.Fecode + uint64(1)                                      /* Save for matching */
 	frame.Fecode += uint64(Uint64FromInt32(1) + Uint64FromInt32(32)/Uint64FromInt64(1)) /* Advance past the item */
 	/* Look past the end of the item to see if there is repeat information
 	   following. Then obey similar code to character type repeats. */
@@ -23744,32 +23752,32 @@ _70:
 		v1 = frame.Fecode
 		frame.Fecode++
 		fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - int32(OP_CRSTAR))
-		*(at[uint32_t](tls, F+56)) = rep_min[fc]
-		*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+		frame.Ftemp_32[0] = rep_min[fc]
+		frame.Ftemp_32[1] = rep_max[fc]
 		reptype = rep_typ[fc]
 	case int32(OP_CRRANGE):
 		fallthrough
 	case int32(OP_CRMINRANGE):
 		fallthrough
 	case int32(OP_CRPOSRANGE):
-		*(at[uint32_t](tls, F+56)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-		*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
-		if *(at[uint32_t](tls, F+56+1*4)) == uint32(0) {
-			*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+		frame.Ftemp_32[0] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+		frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
+		if frame.Ftemp_32[1] == uint32(0) {
+			frame.Ftemp_32[1] = uint32(4294967295)
 		} /* Max 0 => infinity */
 		reptype = rep_typ[Int32FromUint8(*(octet(tls, frame.Fecode)))-int32(OP_CRSTAR)]
 		frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2)*Int32FromInt32(2))
 	default: /* No repeat follows */
 		v2 = Uint32FromInt32(1)
-		*(at[uint32_t](tls, F+56+1*4)) = v2
-		*(at[uint32_t](tls, F+56)) = v2
+		frame.Ftemp_32[1] = v2
+		frame.Ftemp_32[0] = v2
 		break
 	}
 	/* First, ensure the minimum number of matches are present. */
 	if utf != 0 {
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -23793,18 +23801,18 @@ _70:
 				} else {
 					if fc&uint32(0x10) == uint32(0) {
 						fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if fc&uint32(0x08) == uint32(0) {
 							fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if fc&uint32(0x04) == uint32(0) {
 								fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
@@ -23816,7 +23824,7 @@ _70:
 					goto RETURN_SWITCH
 				}
 			} else {
-				if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+				if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
@@ -23830,7 +23838,7 @@ _70:
 		/* Not UTF mode */
 		i = uint32(1)
 		for {
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -23846,7 +23854,7 @@ _70:
 			v1 = frame.Feptr
 			frame.Feptr++
 			fc = uint32(*(octet(tls, v1)))
-			if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+			if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -23857,7 +23865,7 @@ _70:
 		}
 	}
 	/* If Lmax == Lmin we are done. Continue with main loop. */
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	/* If minimizing, keep testing the rest of the expression and advancing
@@ -23891,7 +23899,7 @@ _393:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23916,18 +23924,18 @@ _393:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -23939,7 +23947,7 @@ _393:
 			goto RETURN_SWITCH
 		}
 	} else {
-		if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+		if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -23975,7 +23983,7 @@ _405:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -23992,7 +24000,7 @@ _405:
 	v1 = frame.Feptr
 	frame.Feptr++
 	fc = uint32(*(octet(tls, v1)))
-	if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+	if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -24005,13 +24013,13 @@ _403:
 
 _386:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
+	frame.Ftemp_sptr[0] = frame.Feptr
 	if !(utf != 0) {
 		goto _412
 	}
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len2 = int32(1)
@@ -24054,11 +24062,11 @@ _386:
 				break
 			}
 		} else {
-			if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+			if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 				break
 			}
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len2)
+		frame.Feptr += uint64(len2)
 		goto _414
 	_414:
 		;
@@ -24093,7 +24101,7 @@ _418:
 	v3 = F + 80
 	v1 = *(at[PCRE2_SPTR8](tls, v3))
 	*(at[PCRE2_SPTR8](tls, v3)) = *(at[PCRE2_SPTR8](tls, v3)) - 1
-	if v1 <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if v1 <= frame.Ftemp_sptr[0] {
 		goto _415
 	} /* Tried at original position */
 	for uint32(*(octet(tls, frame.Feptr)))&uint32(0xc0) == uint32(0x80) {
@@ -24110,9 +24118,9 @@ _415:
 _412:
 	;
 	/* Not UTF mode */
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -24125,7 +24133,7 @@ _412:
 			break
 		}
 		fc = uint32(*(octet(tls, frame.Feptr)))
-		if uint32(*(at[uint8](tls, *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
+		if uint32(*(at[uint8](tls, frame.Ftemp_sptr[1]+uint64(fc/uint32(8)))))&(uint32(1)<<(fc&uint32(7))) == uint32(0) {
 			break
 		}
 		frame.Feptr = frame.Feptr + 1
@@ -24139,7 +24147,7 @@ _412:
 	} /* No backtracking */
 _425:
 	;
-	if !(frame.Feptr >= *(at[PCRE2_SPTR8](tls, F+8))) {
+	if !(frame.Feptr >= frame.Ftemp_sptr[0]) {
 		goto _424
 	}
 
@@ -24177,7 +24185,7 @@ _413:
 	   UTF is not supported. */
 _72:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Fecode + uint64(1) + uint64(LINK_SIZE)                                                                                                                     /* Save for matching */
+	frame.Ftemp_sptr[1] = frame.Fecode + uint64(1) + uint64(LINK_SIZE)                                                                                                                                  /* Save for matching */
 	frame.Fecode += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))) /* Advance past the item */
 	switch Int32FromUint8(*(octet(tls, frame.Fecode))) {
 	case int32(OP_CRSTAR):
@@ -24200,31 +24208,31 @@ _72:
 		v1 = frame.Fecode
 		frame.Fecode++
 		fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - int32(OP_CRSTAR))
-		*(at[uint32_t](tls, F+56)) = rep_min[fc]
-		*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+		frame.Ftemp_32[0] = rep_min[fc]
+		frame.Ftemp_32[1] = rep_max[fc]
 		reptype = rep_typ[fc]
 	case int32(OP_CRRANGE):
 		fallthrough
 	case int32(OP_CRMINRANGE):
 		fallthrough
 	case int32(OP_CRPOSRANGE):
-		*(at[uint32_t](tls, F+56)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-		*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
-		if *(at[uint32_t](tls, F+56+1*4)) == uint32(0) {
-			*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+		frame.Ftemp_32[0] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+		frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
+		if frame.Ftemp_32[1] == uint32(0) {
+			frame.Ftemp_32[1] = uint32(4294967295)
 		} /* Max 0 => infinity */
 		reptype = rep_typ[Int32FromUint8(*(octet(tls, frame.Fecode)))-int32(OP_CRSTAR)]
 		frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2)*Int32FromInt32(2))
 	default: /* No repeat follows */
 		v2 = Uint32FromInt32(1)
-		*(at[uint32_t](tls, F+56+1*4)) = v2
-		*(at[uint32_t](tls, F+56)) = v2
+		frame.Ftemp_32[1] = v2
+		frame.Ftemp_32[0] = v2
 		break
 	}
 	/* First, ensure the minimum number of matches are present. */
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -24248,24 +24256,24 @@ _72:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+					frame.Feptr += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+						frame.Feptr += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+							frame.Feptr += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+							frame.Feptr += uint64(5)
 						}
 					}
 				}
 			}
 		}
-		if !(_pcre2_xclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), block.Fstart_code, utf) != 0) {
+		if !(_pcre2_xclass_8(tls, fc, frame.Ftemp_sptr[1], block.Fstart_code, utf) != 0) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -24275,7 +24283,7 @@ _72:
 		i = i + 1
 	}
 	/* If Lmax == Lmin we can just continue with the main loop. */
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	/* If minimizing, keep testing the rest of the expression and advancing
@@ -24306,7 +24314,7 @@ _442:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -24331,24 +24339,24 @@ _442:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if !(_pcre2_xclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), block.Fstart_code, utf) != 0) {
+	if !(_pcre2_xclass_8(tls, fc, frame.Ftemp_sptr[1], block.Fstart_code, utf) != 0) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -24361,10 +24369,10 @@ _440:
 
 _437:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
-	i = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len3 = int32(1)
@@ -24402,10 +24410,10 @@ _437:
 				}
 			}
 		}
-		if !(_pcre2_xclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), block.Fstart_code, utf) != 0) {
+		if !(_pcre2_xclass_8(tls, fc, frame.Ftemp_sptr[1], block.Fstart_code, utf) != 0) {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len3)
+		frame.Feptr += uint64(len3)
 		goto _451
 	_451:
 		;
@@ -24440,7 +24448,7 @@ _455:
 	v3 = F + 80
 	v1 = *(at[PCRE2_SPTR8](tls, v3))
 	*(at[PCRE2_SPTR8](tls, v3)) = *(at[PCRE2_SPTR8](tls, v3)) - 1
-	if v1 <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if v1 <= frame.Ftemp_sptr[0] {
 		goto _452
 	} /* Tried at original position */
 	if utf != 0 {
@@ -24465,9 +24473,9 @@ _452:
 	   class. */
 _73:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Fecode + uint64(1) + uint64(LINK_SIZE)                                                                                                                     /* Save for matching */
+	frame.Ftemp_sptr[1] = frame.Fecode + uint64(1) + uint64(LINK_SIZE)                                                                                                                                  /* Save for matching */
 	frame.Fecode += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))) /* Advance past the item */
-	frame.Ftemp_size = Uint64FromInt64(int64(frame.Fecode) - int64(*(at[PCRE2_SPTR8](tls, F+8+1*8))))
+	frame.Ftemp_size = Uint64FromInt64(int64(frame.Fecode) - int64(frame.Ftemp_sptr[1]))
 	switch Int32FromUint8(*(octet(tls, frame.Fecode))) {
 	case int32(OP_CRSTAR):
 		fallthrough
@@ -24489,31 +24497,31 @@ _73:
 		v1 = frame.Fecode
 		frame.Fecode++
 		fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - int32(OP_CRSTAR))
-		*(at[uint32_t](tls, F+56)) = rep_min[fc]
-		*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+		frame.Ftemp_32[0] = rep_min[fc]
+		frame.Ftemp_32[1] = rep_max[fc]
 		reptype = rep_typ[fc]
 	case int32(OP_CRRANGE):
 		fallthrough
 	case int32(OP_CRMINRANGE):
 		fallthrough
 	case int32(OP_CRPOSRANGE):
-		*(at[uint32_t](tls, F+56)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-		*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
-		if *(at[uint32_t](tls, F+56+1*4)) == uint32(0) {
-			*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+		frame.Ftemp_32[0] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+		frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
+		if frame.Ftemp_32[1] == uint32(0) {
+			frame.Ftemp_32[1] = uint32(4294967295)
 		} /* Max 0 => infinity */
 		reptype = rep_typ[Int32FromUint8(*(octet(tls, frame.Fecode)))-int32(OP_CRSTAR)]
 		frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2)*Int32FromInt32(2))
 	default: /* No repeat follows */
 		v2 = Uint32FromInt32(1)
-		*(at[uint32_t](tls, F+56+1*4)) = v2
-		*(at[uint32_t](tls, F+56)) = v2
+		frame.Ftemp_32[1] = v2
+		frame.Ftemp_32[0] = v2
 		break
 	}
 	/* First, ensure the minimum number of matches are present. */
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -24537,24 +24545,24 @@ _73:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+					frame.Feptr += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+						frame.Feptr += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+							frame.Feptr += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+							frame.Feptr += uint64(5)
 						}
 					}
 				}
 			}
 		}
-		if !(_pcre2_eclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
+		if !(_pcre2_eclass_8(tls, fc, frame.Ftemp_sptr[1], frame.Ftemp_sptr[1]+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -24564,7 +24572,7 @@ _73:
 		i = i + 1
 	}
 	/* If Lmax == Lmin we can just continue with the main loop. */
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	/* If minimizing, keep testing the rest of the expression and advancing
@@ -24595,7 +24603,7 @@ _473:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -24620,24 +24628,24 @@ _473:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if !(_pcre2_eclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
+	if !(_pcre2_eclass_8(tls, fc, frame.Ftemp_sptr[1], frame.Ftemp_sptr[1]+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -24650,10 +24658,10 @@ _471:
 
 _468:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
-	i = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len4 = int32(1)
@@ -24691,10 +24699,10 @@ _468:
 				}
 			}
 		}
-		if !(_pcre2_eclass_8(tls, fc, *(at[PCRE2_SPTR8](tls, F+8+1*8)), *(at[PCRE2_SPTR8](tls, F+8+1*8))+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
+		if !(_pcre2_eclass_8(tls, fc, frame.Ftemp_sptr[1], frame.Ftemp_sptr[1]+uint64(frame.Ftemp_size), block.Fstart_code, utf) != 0) {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len4)
+		frame.Feptr += uint64(len4)
 		goto _482
 	_482:
 		;
@@ -24729,7 +24737,7 @@ _486:
 	v3 = F + 80
 	v1 = *(at[PCRE2_SPTR8](tls, v3))
 	*(at[PCRE2_SPTR8](tls, v3)) = *(at[PCRE2_SPTR8](tls, v3)) - 1
-	if v1 <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if v1 <= frame.Ftemp_sptr[0] {
 		goto _483
 	} /* Tried at original position */
 	if utf != 0 {
@@ -24775,18 +24783,18 @@ _74:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -24821,18 +24829,18 @@ _75:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -24867,18 +24875,18 @@ _76:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -24913,18 +24921,18 @@ _77:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -24959,18 +24967,18 @@ _78:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25005,18 +25013,18 @@ _79:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25051,18 +25059,18 @@ _80:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25153,18 +25161,18 @@ _81:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25286,18 +25294,18 @@ _82:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25418,18 +25426,18 @@ _83:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25502,18 +25510,18 @@ _84:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25591,18 +25599,18 @@ _85:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -25858,18 +25866,18 @@ _87:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+					frame.Feptr += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+						frame.Feptr += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+							frame.Feptr += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+							frame.Feptr += uint64(5)
 						}
 					}
 				}
@@ -25894,16 +25902,16 @@ _87:
 _88:
 	;
 	v2 = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-	*(at[uint32_t](tls, F+56+1*4)) = v2
-	*(at[uint32_t](tls, F+56)) = v2
+	frame.Ftemp_32[1] = v2
+	frame.Ftemp_32[0] = v2
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATTYPE
 _90:
 	;
 _89:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	if Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_TYPEMINUPTO) {
 		v165 = int32(REPTYPE_MIN)
 	} else {
@@ -25915,29 +25923,29 @@ _89:
 _91:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATTYPE
 _92:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(1)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+	frame.Ftemp_32[0] = uint32(1)
+	frame.Ftemp_32[1] = uint32(4294967295)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATTYPE
 _93:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(1)
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = uint32(1)
 	frame.Fecode = frame.Fecode + 1
 	goto REPEATTYPE
 _94:
 	;
 	reptype = uint32(REPTYPE_POS)
-	*(at[uint32_t](tls, F+56)) = uint32(0)
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0)
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2))
 	goto REPEATTYPE
 _100:
@@ -25955,8 +25963,8 @@ _95:
 	v1 = frame.Fecode
 	frame.Fecode++
 	fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - int32(OP_TYPESTAR))
-	*(at[uint32_t](tls, F+56)) = rep_min[fc]
-	*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+	frame.Ftemp_32[0] = rep_min[fc]
+	frame.Ftemp_32[1] = rep_max[fc]
 	reptype = rep_typ[fc]
 	/* Common code for all repeated character type matches. */
 	goto REPEATTYPE
@@ -25964,14 +25972,14 @@ REPEATTYPE:
 	;
 	v1 = frame.Fecode
 	frame.Fecode++
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(*(octet(tls, v1))) /* Code for the character type */
-	if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_PROP) || *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP) {
+	frame.Ftemp_32[2] = uint32(*(octet(tls, v1))) /* Code for the character type */
+	if frame.Ftemp_32[2] == uint32(OP_PROP) || frame.Ftemp_32[2] == uint32(OP_NOTPROP) {
 		v1 = frame.Fecode
 		frame.Fecode++
 		proptype = Int32FromUint8(*(octet(tls, v1)))
 		v1 = frame.Fecode
 		frame.Fecode++
-		*(at[uint32_t](tls, F+56+3*4)) = uint32(*(octet(tls, v1)))
+		frame.Ftemp_32[3] = uint32(*(octet(tls, v1)))
 	} else {
 		proptype = -int32(1)
 	}
@@ -25980,9 +25988,9 @@ REPEATTYPE:
 	   (i.e. keep it out of the loops). As there are no calls to RMATCH in the
 	   loops, we can use an ordinary variable for "notmatch". The code for UTF
 	   mode is separated out for tidiness, except for Unicode property tests. */
-	if *(at[uint32_t](tls, F+56)) > uint32(0) {
+	if frame.Ftemp_32[0] > uint32(0) {
 		if proptype >= 0 { /* Property tests in all modes */
-			notmatch1 = BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP))
+			notmatch1 = BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP))
 			switch proptype {
 			case PT_LAMP:
 				goto _657
@@ -26019,7 +26027,7 @@ REPEATTYPE:
 			i = uint32(1)
 		_674:
 			;
-			if !(i <= *(at[uint32_t](tls, F+56))) {
+			if !(i <= frame.Ftemp_32[0]) {
 				goto _672
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -26043,18 +26051,18 @@ REPEATTYPE:
 				} else {
 					if fc&uint32(0x10) == uint32(0) {
 						fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if fc&uint32(0x08) == uint32(0) {
 							fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if fc&uint32(0x04) == uint32(0) {
 								fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
@@ -26078,7 +26086,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26102,24 +26110,24 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
-				if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == *(at[uint32_t](tls, F+56+3*4))) == notmatch1 {
+				if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == frame.Ftemp_32[3]) == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
@@ -26133,7 +26141,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26157,24 +26165,24 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
-				if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == *(at[uint32_t](tls, F+56+3*4))) == notmatch1 {
+				if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == frame.Ftemp_32[3]) == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
@@ -26188,7 +26196,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26212,24 +26220,24 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
-				if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == *(at[uint32_t](tls, F+56+3*4))) == notmatch1 {
+				if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == frame.Ftemp_32[3]) == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
@@ -26243,7 +26251,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26267,25 +26275,25 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
 				prop1 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-				ok2 = BoolInt32(uint32((at[ucd_record](tls, prop1)).Fscript) == *(at[uint32_t](tls, F+56+3*4)) || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop1)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
+				ok2 = BoolInt32(uint32((at[ucd_record](tls, prop1)).Fscript) == frame.Ftemp_32[3] || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop1)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
 				if ok2 == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
@@ -26300,7 +26308,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26324,18 +26332,18 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
@@ -26361,7 +26369,7 @@ REPEATTYPE:
 			; /* POSIX space */
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26385,18 +26393,18 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
@@ -26475,7 +26483,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26499,18 +26507,18 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
@@ -26532,7 +26540,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26556,24 +26564,24 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
-				cp1 = addr__pcre2_ucd_caseless_sets_8 + uint64(*(at[uint32_t](tls, F+56+3*4)))*4
+				cp1 = addr__pcre2_ucd_caseless_sets_8 + uint64(frame.Ftemp_32[3])*4
 				for {
 					if fc < *(at[uint32_t](tls, cp1)) {
 						if notmatch1 != 0 {
@@ -26604,7 +26612,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26628,18 +26636,18 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
@@ -26659,7 +26667,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26683,24 +26691,24 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
-				if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == *(at[uint32_t](tls, F+56+3*4))) == notmatch1 {
+				if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == frame.Ftemp_32[3]) == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
@@ -26714,7 +26722,7 @@ REPEATTYPE:
 			;
 			i = uint32(1)
 			for {
-				if !(i <= *(at[uint32_t](tls, F+56))) {
+				if !(i <= frame.Ftemp_32[0]) {
 					break
 				}
 				if frame.Feptr >= block.Fend_subject {
@@ -26738,25 +26746,25 @@ REPEATTYPE:
 					} else {
 						if fc&uint32(0x10) == uint32(0) {
 							fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+							frame.Feptr += uint64(2)
 						} else {
 							if fc&uint32(0x08) == uint32(0) {
 								fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+								frame.Feptr += uint64(3)
 							} else {
 								if fc&uint32(0x04) == uint32(0) {
 									fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+									frame.Feptr += uint64(4)
 								} else {
 									fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+									frame.Feptr += uint64(5)
 								}
 							}
 						}
 					}
 				}
 				prop2 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-				ok3 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop2)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
+				ok3 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop2)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
 				if ok3 == notmatch1 {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
@@ -26775,10 +26783,10 @@ REPEATTYPE:
 			/* LCOV_EXCL_STOP */
 		_671:
 		} else {
-			if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_EXTUNI) {
+			if frame.Ftemp_32[2] == uint32(OP_EXTUNI) {
 				i = uint32(1)
 				for {
-					if !(i <= *(at[uint32_t](tls, F+56))) {
+					if !(i <= frame.Ftemp_32[0]) {
 						break
 					}
 					if frame.Feptr >= block.Fend_subject {
@@ -26802,18 +26810,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -26837,7 +26845,7 @@ REPEATTYPE:
 			} else {
 				/* Handle all other cases in UTF mode */
 				if utf != 0 {
-					switch *(at[uint32_t](tls, F+56+2*4)) {
+					switch frame.Ftemp_32[2] {
 					case uint32(OP_ANY):
 						goto _741
 					case uint32(OP_ALLANY):
@@ -26875,7 +26883,7 @@ REPEATTYPE:
 					i = uint32(1)
 				_759:
 					;
-					if !(i <= *(at[uint32_t](tls, F+56))) {
+					if !(i <= frame.Ftemp_32[0]) {
 						goto _757
 					}
 					if frame.Feptr >= block.Fend_subject {
@@ -26920,7 +26928,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -26945,17 +26953,17 @@ REPEATTYPE:
 					goto _756
 				_743:
 					;
-					if frame.Feptr > block.Fend_subject-uint64(*(at[uint32_t](tls, F+56))) {
+					if frame.Feptr > block.Fend_subject-uint64(frame.Ftemp_32[0]) {
 						rrc = MATCH_NOMATCH
 						goto RETURN_SWITCH
 					}
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[uint32_t](tls, F+56)))
+					frame.Feptr += uint64(frame.Ftemp_32[0])
 					goto _756
 				_744:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -26979,18 +26987,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27057,7 +27065,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27081,18 +27089,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27198,7 +27206,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27222,18 +27230,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27339,7 +27347,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27363,18 +27371,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27432,7 +27440,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27456,18 +27464,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27525,7 +27533,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27549,18 +27557,18 @@ REPEATTYPE:
 							} else {
 								if fc&uint32(0x10) == uint32(0) {
 									fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-									*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+									frame.Feptr += uint64(2)
 								} else {
 									if fc&uint32(0x08) == uint32(0) {
 										fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-										*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+										frame.Feptr += uint64(3)
 									} else {
 										if fc&uint32(0x04) == uint32(0) {
 											fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+											frame.Feptr += uint64(4)
 										} else {
 											fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-											*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+											frame.Feptr += uint64(5)
 										}
 									}
 								}
@@ -27580,7 +27588,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27610,7 +27618,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27642,7 +27650,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27672,7 +27680,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27704,7 +27712,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27739,7 +27747,7 @@ REPEATTYPE:
 				} else {
 					/* Code for the non-UTF case for minimum matching of operators other
 					   than OP_PROP and OP_NOTPROP. */
-					switch *(at[uint32_t](tls, F+56+2*4)) {
+					switch frame.Ftemp_32[2] {
 					case uint32(OP_ANY):
 						goto _881
 					case uint32(OP_ALLANY):
@@ -27775,7 +27783,7 @@ REPEATTYPE:
 					i = uint32(1)
 				_898:
 					;
-					if !(i <= *(at[uint32_t](tls, F+56))) {
+					if !(i <= frame.Ftemp_32[0]) {
 						goto _896
 					}
 					if frame.Feptr >= block.Fend_subject {
@@ -27815,7 +27823,7 @@ REPEATTYPE:
 					goto _895
 				_882:
 					;
-					if frame.Feptr > block.Fend_subject-uint64(*(at[uint32_t](tls, F+56))) {
+					if frame.Feptr > block.Fend_subject-uint64(frame.Ftemp_32[0]) {
 						if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
 							block.Fhitend = int32(TRUE)
 							if Int32FromUint16(block.Fpartial) > int32(1) {
@@ -27825,7 +27833,7 @@ REPEATTYPE:
 						rrc = MATCH_NOMATCH
 						goto RETURN_SWITCH
 					}
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[uint32_t](tls, F+56)))
+					frame.Feptr += uint64(frame.Ftemp_32[0])
 					goto _895
 					/* This OP_ANYBYTE case will never be reached because \C gets turned
 					   into OP_ALLANY in non-UTF mode. Cut out the code so that coverage
@@ -27843,7 +27851,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27911,7 +27919,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -27962,7 +27970,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28013,7 +28021,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28072,7 +28080,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28131,7 +28139,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28159,7 +28167,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28187,7 +28195,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28215,7 +28223,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28243,7 +28251,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28271,7 +28279,7 @@ REPEATTYPE:
 					;
 					i = uint32(1)
 					for {
-						if !(i <= *(at[uint32_t](tls, F+56))) {
+						if !(i <= frame.Ftemp_32[0]) {
 							break
 						}
 						if frame.Feptr >= block.Fend_subject {
@@ -28306,7 +28314,7 @@ REPEATTYPE:
 		}
 	}
 	/* If Lmin = Lmax we are done. Continue with the main loop. */
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	/* If minimizing, we have to test the rest of the pattern before each
@@ -28375,7 +28383,7 @@ _989:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28400,25 +28408,25 @@ _989:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
 	chartype3 = Int32FromUint8((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype)
-	if BoolInt32(chartype3 == int32(ucp_Lu) || chartype3 == int32(ucp_Ll) || chartype3 == int32(ucp_Lt)) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(chartype3 == int32(ucp_Lu) || chartype3 == int32(ucp_Ll) || chartype3 == int32(ucp_Lt)) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28453,7 +28461,7 @@ _1001:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28478,24 +28486,24 @@ _1001:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == *(at[uint32_t](tls, F+56+3*4))) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == frame.Ftemp_32[3]) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28530,7 +28538,7 @@ _1013:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28555,24 +28563,24 @@ _1013:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == *(at[uint32_t](tls, F+56+3*4))) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == frame.Ftemp_32[3]) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28607,7 +28615,7 @@ _1025:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28632,24 +28640,24 @@ _1025:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == *(at[uint32_t](tls, F+56+3*4))) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == frame.Ftemp_32[3]) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28684,7 +28692,7 @@ _1037:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28709,26 +28717,26 @@ _1037:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
 	prop3 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-	ok4 = BoolInt32(uint32((at[ucd_record](tls, prop3)).Fscript) == *(at[uint32_t](tls, F+56+3*4)) || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop3)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
-	if ok4 == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	ok4 = BoolInt32(uint32((at[ucd_record](tls, prop3)).Fscript) == frame.Ftemp_32[3] || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop3)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
+	if ok4 == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28763,7 +28771,7 @@ _1049:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28788,25 +28796,25 @@ _1049:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
 	category2 = Int32FromUint32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype])
-	if BoolInt32(category2 == int32(ucp_L) || category2 == int32(ucp_N)) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(category2 == int32(ucp_L) || category2 == int32(ucp_N)) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28846,7 +28854,7 @@ _1061:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -28871,18 +28879,18 @@ _1061:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -28940,12 +28948,12 @@ _1061:
 	case uint32(0x2028): /* LINE SEPARATOR */
 		fallthrough
 	case uint32(0x2029):
-		if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP) {
+		if frame.Ftemp_32[2] == uint32(OP_NOTPROP) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
 	default:
-		if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == uint32(ucp_Z)) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+		if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == uint32(ucp_Z)) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
@@ -28982,7 +28990,7 @@ _1073:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29007,18 +29015,18 @@ _1073:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
@@ -29026,7 +29034,7 @@ _1073:
 	}
 	chartype4 = Int32FromUint8((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype)
 	category3 = Int32FromUint32(_pcre2_ucp_gentype_8[chartype4])
-	if BoolInt32(category3 == int32(ucp_L) || category3 == int32(ucp_N) || chartype4 == int32(ucp_Mn) || chartype4 == int32(ucp_Pc)) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(category3 == int32(ucp_L) || category3 == int32(ucp_N) || chartype4 == int32(ucp_Mn) || chartype4 == int32(ucp_Pc)) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29061,7 +29069,7 @@ _1085:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29086,27 +29094,27 @@ _1085:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	cp2 = addr__pcre2_ucd_caseless_sets_8 + uint64(*(at[uint32_t](tls, F+56+3*4)))*4
+	cp2 = addr__pcre2_ucd_caseless_sets_8 + uint64(frame.Ftemp_32[3])*4
 	for {
 		if fc < *(at[uint32_t](tls, cp2)) {
-			if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP) {
+			if frame.Ftemp_32[2] == uint32(OP_NOTPROP) {
 				break
 			}
 			rrc = MATCH_NOMATCH
@@ -29115,7 +29123,7 @@ _1085:
 		v3 = cp2
 		cp2 += 4
 		if fc == *(at[uint32_t](tls, v3)) {
-			if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP) {
+			if frame.Ftemp_32[2] == uint32(OP_NOTPROP) {
 				rrc = MATCH_NOMATCH
 				goto RETURN_SWITCH
 			}
@@ -29155,7 +29163,7 @@ _1099:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29180,24 +29188,24 @@ _1099:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if BoolInt32(fc == uint32('\044') || fc == uint32('\100') || fc == uint32('\140') || fc >= uint32(0xa0) && fc <= uint32(0xd7ff) || fc >= uint32(0xe000)) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(fc == uint32('\044') || fc == uint32('\100') || fc == uint32('\140') || fc >= uint32(0xa0) && fc <= uint32(0xd7ff) || fc >= uint32(0xe000)) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29232,7 +29240,7 @@ _1111:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29257,24 +29265,24 @@ _1111:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == *(at[uint32_t](tls, F+56+3*4))) == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == frame.Ftemp_32[3]) == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29309,7 +29317,7 @@ _1123:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29334,26 +29342,26 @@ _1123:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
 	prop4 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-	ok5 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop4)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
-	if ok5 == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP)) {
+	ok5 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop4)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
+	if ok5 == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP)) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29372,7 +29380,7 @@ _984:
 
 _969:
 	;
-	if !(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_EXTUNI)) {
+	if !(frame.Ftemp_32[2] == uint32(OP_EXTUNI)) {
 		goto _1132
 	}
 _1136:
@@ -29398,7 +29406,7 @@ _1137:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29423,18 +29431,18 @@ _1137:
 			} else {
 				if fc&uint32(0x10) == uint32(0) {
 					fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+					frame.Feptr += uint64(2)
 				} else {
 					if fc&uint32(0x08) == uint32(0) {
 						fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+						frame.Feptr += uint64(3)
 					} else {
 						if fc&uint32(0x04) == uint32(0) {
 							fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+							frame.Feptr += uint64(4)
 						} else {
 							fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+							frame.Feptr += uint64(5)
 						}
 					}
 				}
@@ -29484,7 +29492,7 @@ _1151:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -29498,7 +29506,7 @@ _1151:
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	if v199 = *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_ANY); v199 {
+	if v199 = frame.Ftemp_32[2] == uint32(OP_ANY); v199 {
 		if block.Fnltype != uint32(NLTYPE_FIXED) {
 			v165 = BoolInt32(frame.Feptr < block.Fend_subject && _pcre2_is_newline_8(tls, frame.Feptr, block.Fnltype, block.Fend_subject, mb+240, utf) != 0)
 		} else {
@@ -29520,24 +29528,24 @@ _1151:
 		} else {
 			if fc&uint32(0x10) == uint32(0) {
 				fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-				*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+				frame.Feptr += uint64(2)
 			} else {
 				if fc&uint32(0x08) == uint32(0) {
 					fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-					*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+					frame.Feptr += uint64(3)
 				} else {
 					if fc&uint32(0x04) == uint32(0) {
 						fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+						frame.Feptr += uint64(4)
 					} else {
 						fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+						frame.Feptr += uint64(5)
 					}
 				}
 			}
 		}
 	}
-	switch *(at[uint32_t](tls, F+56+2*4)) {
+	switch frame.Ftemp_32[2] {
 	case uint32(OP_ANY):
 		goto _1162
 	case uint32(OP_ANYBYTE):
@@ -30002,7 +30010,7 @@ _1268:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -30016,7 +30024,7 @@ _1268:
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	if v199 = *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_ANY); v199 {
+	if v199 = frame.Ftemp_32[2] == uint32(OP_ANY); v199 {
 		if block.Fnltype != uint32(NLTYPE_FIXED) {
 			v165 = BoolInt32(frame.Feptr < block.Fend_subject && _pcre2_is_newline_8(tls, frame.Feptr, block.Fnltype, block.Fend_subject, mb+240, utf) != 0)
 		} else {
@@ -30030,7 +30038,7 @@ _1268:
 	v1 = frame.Feptr
 	frame.Feptr++
 	fc = uint32(*(octet(tls, v1)))
-	switch *(at[uint32_t](tls, F+56+2*4)) {
+	switch frame.Ftemp_32[2] {
 	case uint32(OP_ANY):
 		goto _1277
 	case uint32(OP_ANYBYTE):
@@ -30321,11 +30329,11 @@ _1266:
 
 _967:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr /* Remember where we started */
+	frame.Ftemp_sptr[0] = frame.Feptr /* Remember where we started */
 	if !(proptype >= 0) {
 		goto _1342
 	}
-	notmatch2 = BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOTPROP))
+	notmatch2 = BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOTPROP))
 	switch proptype {
 	case PT_LAMP:
 		goto _1344
@@ -30359,10 +30367,10 @@ _967:
 
 _1344:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 _1361:
 	;
-	if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+	if !(i < frame.Ftemp_32[1]) {
 		goto _1359
 	}
 	len5 = int32(1)
@@ -30404,7 +30412,7 @@ _1361:
 	if BoolInt32(chartype5 == int32(ucp_Lu) || chartype5 == int32(ucp_Ll) || chartype5 == int32(ucp_Lt)) == notmatch2 {
 		goto _1359
 	}
-	*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len5)
+	frame.Feptr += uint64(len5)
 	goto _1360
 _1360:
 	;
@@ -30416,9 +30424,9 @@ _1359:
 	goto _1358
 _1345:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len6 = int32(1)
@@ -30456,10 +30464,10 @@ _1345:
 				}
 			}
 		}
-		if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == *(at[uint32_t](tls, F+56+3*4))) == notmatch2 {
+		if BoolInt32(_pcre2_ucp_gentype_8[(at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype] == frame.Ftemp_32[3]) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len6)
+		frame.Feptr += uint64(len6)
 		goto _1362
 	_1362:
 		;
@@ -30468,9 +30476,9 @@ _1345:
 	goto _1358
 _1346:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len7 = int32(1)
@@ -30508,10 +30516,10 @@ _1346:
 				}
 			}
 		}
-		if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == *(at[uint32_t](tls, F+56+3*4))) == notmatch2 {
+		if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fchartype) == frame.Ftemp_32[3]) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len7)
+		frame.Feptr += uint64(len7)
 		goto _1363
 	_1363:
 		;
@@ -30520,9 +30528,9 @@ _1346:
 	goto _1358
 _1347:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len8 = int32(1)
@@ -30560,10 +30568,10 @@ _1347:
 				}
 			}
 		}
-		if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == *(at[uint32_t](tls, F+56+3*4))) == notmatch2 {
+		if BoolInt32(uint32((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscript) == frame.Ftemp_32[3]) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len8)
+		frame.Feptr += uint64(len8)
 		goto _1364
 	_1364:
 		;
@@ -30572,9 +30580,9 @@ _1347:
 	goto _1358
 _1348:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len9 = int32(1)
@@ -30613,11 +30621,11 @@ _1348:
 			}
 		}
 		prop5 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-		ok6 = BoolInt32(uint32((at[ucd_record](tls, prop5)).Fscript) == *(at[uint32_t](tls, F+56+3*4)) || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop5)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
+		ok6 = BoolInt32(uint32((at[ucd_record](tls, prop5)).Fscript) == frame.Ftemp_32[3] || *(at[uint32_t](tls, addr__pcre2_ucd_script_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop5)).Fscriptx_bidiclass)&Int32FromInt32(UCD_SCRIPTX_MASK4))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
 		if ok6 == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len9)
+		frame.Feptr += uint64(len9)
 		goto _1365
 	_1365:
 		;
@@ -30626,9 +30634,9 @@ _1348:
 	goto _1358
 _1349:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len10 = int32(1)
@@ -30670,7 +30678,7 @@ _1349:
 		if BoolInt32(category4 == int32(ucp_L) || category4 == int32(ucp_N)) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len10)
+		frame.Feptr += uint64(len10)
 		goto _1366
 	_1366:
 		;
@@ -30684,9 +30692,9 @@ _1351:
 	; /* Perl space */
 _1350:
 	; /* POSIX space */
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len111 = int32(1)
@@ -30785,7 +30793,7 @@ _1350:
 			} /* Break the loop */
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len111)
+		frame.Feptr += uint64(len111)
 		goto _1367
 	_1367:
 		;
@@ -30797,9 +30805,9 @@ ENDLOOP99:
 	goto _1358
 _1352:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len12 = int32(1)
@@ -30842,7 +30850,7 @@ _1352:
 		if BoolInt32(category5 == int32(ucp_L) || category5 == int32(ucp_N) || chartype6 == int32(ucp_Mn) || chartype6 == int32(ucp_Pc)) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len12)
+		frame.Feptr += uint64(len12)
 		goto _1368
 	_1368:
 		;
@@ -30851,9 +30859,9 @@ _1352:
 	goto _1358
 _1353:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len13 = int32(1)
@@ -30891,7 +30899,7 @@ _1353:
 				}
 			}
 		}
-		cp3 = addr__pcre2_ucd_caseless_sets_8 + uint64(*(at[uint32_t](tls, F+56+3*4)))*4
+		cp3 = addr__pcre2_ucd_caseless_sets_8 + uint64(frame.Ftemp_32[3])*4
 		for {
 			if fc < *(at[uint32_t](tls, cp3)) {
 				if notmatch2 != 0 {
@@ -30912,7 +30920,7 @@ _1353:
 			goto _1370
 		_1370:
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len13)
+		frame.Feptr += uint64(len13)
 		goto _1369
 	_1369:
 		;
@@ -30924,9 +30932,9 @@ GOT_MAX:
 	goto _1358
 _1354:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len14 = int32(1)
@@ -30967,7 +30975,7 @@ _1354:
 		if BoolInt32(fc == uint32('\044') || fc == uint32('\100') || fc == uint32('\140') || fc >= uint32(0xa0) && fc <= uint32(0xd7ff) || fc >= uint32(0xe000)) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len14)
+		frame.Feptr += uint64(len14)
 		goto _1372
 	_1372:
 		;
@@ -30976,9 +30984,9 @@ _1354:
 	goto _1358
 _1355:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len15 = int32(1)
@@ -31016,10 +31024,10 @@ _1355:
 				}
 			}
 		}
-		if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == *(at[uint32_t](tls, F+56+3*4))) == notmatch2 {
+		if BoolInt32(Uint32FromInt32(Int32FromUint16((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fscriptx_bidiclass)>>Int32FromInt32(UCD_BIDICLASS_SHIFT)) == frame.Ftemp_32[3]) == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len15)
+		frame.Feptr += uint64(len15)
 		goto _1373
 	_1373:
 		;
@@ -31028,9 +31036,9 @@ _1355:
 	goto _1358
 _1356:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len16 = int32(1)
@@ -31069,11 +31077,11 @@ _1356:
 			}
 		}
 		prop6 = addr__pcre2_ucd_records_8 + uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12
-		ok7 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop6)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(*(at[uint32_t](tls, F+56+3*4))/uint32(32))*4))&(uint32(1)<<(*(at[uint32_t](tls, F+56+3*4))%uint32(32))) != uint32(0))
+		ok7 = BoolInt32(*(at[uint32_t](tls, addr__pcre2_ucd_boolprop_sets_8+uint64(Int32FromUint16((at[ucd_record](tls, prop6)).Fbprops)&Int32FromInt32(UCD_BPROPS_MASK3))*4+uint64(frame.Ftemp_32[3]/uint32(32))*4))&(uint32(1)<<(frame.Ftemp_32[3]%uint32(32))) != uint32(0))
 		if ok7 == notmatch2 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len16)
+		frame.Feptr += uint64(len16)
 		goto _1374
 	_1374:
 		;
@@ -31096,7 +31104,7 @@ _1358:
 	   go too far. */
 _1377:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _1375
 	}
 
@@ -31133,12 +31141,12 @@ _1375:
 	goto _1343
 _1342:
 	;
-	if !(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_EXTUNI)) {
+	if !(frame.Ftemp_32[2] == uint32(OP_EXTUNI)) {
 		goto _1381
 	}
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -31161,18 +31169,18 @@ _1342:
 				} else {
 					if fc&uint32(0x10) == uint32(0) {
 						fc = fc&uint32(0x0f)<<int32(12) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)
-						*(at[PCRE2_SPTR8](tls, F+80)) += uint64(2)
+						frame.Feptr += uint64(2)
 					} else {
 						if fc&uint32(0x08) == uint32(0) {
 							fc = fc&uint32(0x07)<<int32(18) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)
-							*(at[PCRE2_SPTR8](tls, F+80)) += uint64(3)
+							frame.Feptr += uint64(3)
 						} else {
 							if fc&uint32(0x04) == uint32(0) {
 								fc = fc&uint32(0x03)<<int32(24) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(4)
+								frame.Feptr += uint64(4)
 							} else {
 								fc = fc&uint32(0x01)<<int32(30) | uint32(*(octet(tls, frame.Feptr)))&uint32(0x3f)<<int32(24) | uint32(*(octet(tls, frame.Feptr+1)))&uint32(0x3f)<<int32(18) | uint32(*(octet(tls, frame.Feptr+2)))&uint32(0x3f)<<int32(12) | uint32(*(octet(tls, frame.Feptr+3)))&uint32(0x3f)<<int32(6) | uint32(*(octet(tls, frame.Feptr+4)))&uint32(0x3f)
-								*(at[PCRE2_SPTR8](tls, F+80)) += uint64(5)
+								frame.Feptr += uint64(5)
 							}
 						}
 					}
@@ -31203,7 +31211,7 @@ _1342:
 	   the use of \C in UTF mode is fraught with danger. */
 _1390:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _1388
 	} /* At start of char run */
 
@@ -31257,7 +31265,7 @@ _1391:
 	}
 	rgb = Int32FromUint8((at[ucd_record](tls, addr__pcre2_ucd_records_8+uint64(_pcre2_ucd_stage2_8[Int32FromUint16(_pcre2_ucd_stage1_8[Int32FromUint32(fc)/int32(UCD_BLOCK_SIZE)])*int32(UCD_BLOCK_SIZE)+Int32FromUint32(fc)%int32(UCD_BLOCK_SIZE)])*12)).Fgbprop)
 	for {
-		if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+		if frame.Feptr <= frame.Ftemp_sptr[0] {
 			break
 		} /* At start of char run */
 		fptr = frame.Feptr - uint64(1)
@@ -31310,7 +31318,7 @@ _1381:
 	if !(utf != 0) {
 		goto _1395
 	}
-	switch *(at[uint32_t](tls, F+56+2*4)) {
+	switch frame.Ftemp_32[2] {
 	case uint32(OP_ANY):
 		goto _1397
 	case uint32(OP_ALLANY):
@@ -31345,10 +31353,10 @@ _1381:
 
 _1397:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 _1415:
 	;
-	if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+	if !(i < frame.Ftemp_32[1]) {
 		goto _1413
 	}
 	if frame.Feptr >= block.Fend_subject {
@@ -31389,10 +31397,10 @@ _1413:
 	goto _1412
 _1398:
 	;
-	if *(at[uint32_t](tls, F+56+1*4)) < uint32(4294967295) {
-		i = *(at[uint32_t](tls, F+56))
+	if frame.Ftemp_32[1] < uint32(4294967295) {
+		i = frame.Ftemp_32[0]
 		for {
-			if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+			if !(i < frame.Ftemp_32[1]) {
 				break
 			}
 			if frame.Feptr >= block.Fend_subject {
@@ -31426,7 +31434,7 @@ _1398:
 	/* The "byte" (i.e. "code unit") case is the same as non-UTF */
 _1399:
 	;
-	fc = *(at[uint32_t](tls, F+56+1*4)) - *(at[uint32_t](tls, F+56))
+	fc = frame.Ftemp_32[1] - frame.Ftemp_32[0]
 	if fc > Uint32FromInt64(int64(block.Fend_subject)-int64(frame.Feptr)) {
 		frame.Feptr = block.Fend_subject
 		if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
@@ -31436,14 +31444,14 @@ _1399:
 			}
 		}
 	} else {
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(fc)
+		frame.Feptr += uint64(fc)
 	}
 	goto _1412
 _1400:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len17 = int32(1)
@@ -31495,7 +31503,7 @@ _1400:
 			if fc != uint32('\012') && (Int32FromUint16(block.Fbsr_convention) == int32(PCRE2_BSR_ANYCRLF) || fc != uint32('\013') && fc != uint32('\014') && fc != uint32(uint8('\x85')) && fc != uint32(0x2028) && fc != uint32(0x2029)) {
 				break
 			}
-			*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len17)
+			frame.Feptr += uint64(len17)
 		}
 		goto _1418
 	_1418:
@@ -31507,9 +31515,9 @@ _1402:
 	;
 _1401:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len18 = int32(1)
@@ -31590,10 +31598,10 @@ _1401:
 			gotspace = FALSE
 			break
 		}
-		if gotspace == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOT_HSPACE)) {
+		if gotspace == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOT_HSPACE)) {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len18)
+		frame.Feptr += uint64(len18)
 		goto _1421
 	_1421:
 		;
@@ -31604,9 +31612,9 @@ _1404:
 	;
 _1403:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len19 = int32(1)
@@ -31663,10 +31671,10 @@ _1403:
 			gotspace1 = FALSE
 			break
 		}
-		if gotspace1 == BoolInt32(*(at[uint32_t](tls, F+56+2*4)) == uint32(OP_NOT_VSPACE)) {
+		if gotspace1 == BoolInt32(frame.Ftemp_32[2] == uint32(OP_NOT_VSPACE)) {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len19)
+		frame.Feptr += uint64(len19)
 		goto _1422
 	_1422:
 		;
@@ -31675,9 +31683,9 @@ _1403:
 	goto _1412
 _1405:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len20 = int32(1)
@@ -31718,7 +31726,7 @@ _1405:
 		if fc < uint32(256) && Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_digit2) != 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len20)
+		frame.Feptr += uint64(len20)
 		goto _1423
 	_1423:
 		;
@@ -31727,9 +31735,9 @@ _1405:
 	goto _1412
 _1406:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len21 = int32(1)
@@ -31770,7 +31778,7 @@ _1406:
 		if fc >= uint32(256) || Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_digit2) == 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len21)
+		frame.Feptr += uint64(len21)
 		goto _1424
 	_1424:
 		;
@@ -31779,9 +31787,9 @@ _1406:
 	goto _1412
 _1407:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len22 = int32(1)
@@ -31822,7 +31830,7 @@ _1407:
 		if fc < uint32(256) && Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_space4) != 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len22)
+		frame.Feptr += uint64(len22)
 		goto _1425
 	_1425:
 		;
@@ -31831,9 +31839,9 @@ _1407:
 	goto _1412
 _1408:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len23 = int32(1)
@@ -31874,7 +31882,7 @@ _1408:
 		if fc >= uint32(256) || Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_space4) == 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len23)
+		frame.Feptr += uint64(len23)
 		goto _1426
 	_1426:
 		;
@@ -31883,9 +31891,9 @@ _1408:
 	goto _1412
 _1409:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len24 = int32(1)
@@ -31926,7 +31934,7 @@ _1409:
 		if fc < uint32(256) && Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_word4) != 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len24)
+		frame.Feptr += uint64(len24)
 		goto _1427
 	_1427:
 		;
@@ -31935,9 +31943,9 @@ _1409:
 	goto _1412
 _1410:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		len25 = int32(1)
@@ -31978,7 +31986,7 @@ _1410:
 		if fc >= uint32(256) || Int32FromUint8(*(octet(tls, block.Fctypes+uint64(fc))))&int32(ctype_word4) == 0 {
 			break
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(len25)
+		frame.Feptr += uint64(len25)
 		goto _1428
 	_1428:
 		;
@@ -32000,7 +32008,7 @@ _1412:
 	   too far. */
 _1431:
 	;
-	if frame.Feptr <= *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr <= frame.Ftemp_sptr[0] {
 		goto _1429
 	}
 
@@ -32025,7 +32033,7 @@ _1432:
 	for uint32(*(octet(tls, frame.Feptr)))&uint32(0xc0) == uint32(0x80) {
 		frame.Feptr = frame.Feptr - 1
 	}
-	if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_ANYNL) && frame.Feptr > *(at[PCRE2_SPTR8](tls, F+8)) && Int32FromUint8(*(octet(tls, frame.Feptr))) == int32('\012') && Int32FromUint8(*(octet(tls, frame.Feptr-UintptrFromInt32(1)))) == int32('\015') {
+	if frame.Ftemp_32[2] == uint32(OP_ANYNL) && frame.Feptr > frame.Ftemp_sptr[0] && Int32FromUint8(*(octet(tls, frame.Feptr))) == int32('\012') && Int32FromUint8(*(octet(tls, frame.Feptr-UintptrFromInt32(1)))) == int32('\015') {
 		frame.Feptr = frame.Feptr - 1
 	}
 	goto _1430
@@ -32039,7 +32047,7 @@ _1429:
 _1395:
 	;
 	/* Not UTF mode */
-	switch *(at[uint32_t](tls, F+56+2*4)) {
+	switch frame.Ftemp_32[2] {
 	case uint32(OP_ANY):
 		goto _1435
 	case uint32(OP_ANYBYTE):
@@ -32074,10 +32082,10 @@ _1395:
 
 _1435:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 _1453:
 	;
-	if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+	if !(i < frame.Ftemp_32[1]) {
 		goto _1451
 	}
 	if frame.Feptr >= block.Fend_subject {
@@ -32117,7 +32125,7 @@ _1437:
 	;
 _1436:
 	;
-	fc = *(at[uint32_t](tls, F+56+1*4)) - *(at[uint32_t](tls, F+56))
+	fc = frame.Ftemp_32[1] - frame.Ftemp_32[0]
 	if fc > Uint32FromInt64(int64(block.Fend_subject)-int64(frame.Feptr)) {
 		frame.Feptr = block.Fend_subject
 		if Int32FromUint16(block.Fpartial) != 0 && (frame.Feptr > block.Fstart_used_ptr || block.Fallowemptypartial != 0) {
@@ -32127,14 +32135,14 @@ _1436:
 			}
 		}
 	} else {
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(fc)
+		frame.Feptr += uint64(fc)
 	}
 	goto _1450
 _1438:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32171,9 +32179,9 @@ _1438:
 	goto _1450
 _1439:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32206,9 +32214,9 @@ ENDLOOP00:
 	goto _1450
 _1440:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32242,9 +32250,9 @@ ENDLOOP01:
 	goto _1450
 _1441:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32281,9 +32289,9 @@ ENDLOOP02:
 	goto _1450
 _1442:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32321,9 +32329,9 @@ ENDLOOP03:
 	goto _1450
 _1443:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32347,9 +32355,9 @@ _1443:
 	goto _1450
 _1444:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32373,9 +32381,9 @@ _1444:
 	goto _1450
 _1445:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32399,9 +32407,9 @@ _1445:
 	goto _1450
 _1446:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32425,9 +32433,9 @@ _1446:
 	goto _1450
 _1447:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32451,9 +32459,9 @@ _1447:
 	goto _1450
 _1448:
 	;
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
 		if frame.Feptr >= block.Fend_subject {
@@ -32487,7 +32495,7 @@ _1450:
 	} /* No backtracking */
 _1470:
 	;
-	if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr == frame.Ftemp_sptr[0] {
 		goto _1468
 	}
 
@@ -32509,7 +32517,7 @@ _1471:
 		goto RETURN_SWITCH
 	}
 	frame.Feptr = frame.Feptr - 1
-	if *(at[uint32_t](tls, F+56+2*4)) == uint32(OP_ANYNL) && frame.Feptr > *(at[PCRE2_SPTR8](tls, F+8)) && Int32FromUint8(*(octet(tls, frame.Feptr))) == int32('\012') && Int32FromUint8(*(octet(tls, frame.Feptr+uint64(-Int32FromInt32(1))))) == int32('\015') {
+	if frame.Ftemp_32[2] == uint32(OP_ANYNL) && frame.Feptr > frame.Ftemp_sptr[0] && Int32FromUint8(*(octet(tls, frame.Feptr))) == int32('\012') && Int32FromUint8(*(octet(tls, frame.Feptr+uint64(-Int32FromInt32(1))))) == int32('\015') {
 		frame.Feptr = frame.Feptr - 1
 	}
 	goto _1469
@@ -32538,13 +32546,13 @@ _102:
 	;
 _101:
 	;
-	*(at[uint32_t](tls, F+56+2*4)) = BoolUint32(Int32FromUint8(frame.Fop) == int32(OP_DNREFI))
+	frame.Ftemp_32[2] = BoolUint32(Int32FromUint8(frame.Fop) == int32(OP_DNREFI))
 	if Int32FromUint8(frame.Fop) == int32(OP_DNREFI) {
 		v165 = Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)*Int32FromInt32(2)))))
 	} else {
 		v165 = 0
 	}
-	*(at[uint32_t](tls, F+56+3*4)) = Uint32FromInt32(v165)
+	frame.Ftemp_32[3] = Uint32FromInt32(v165)
 	count = Int32FromUint32(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1)))))))
 	slot = block.Fname_table + uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))*uint32(block.Fname_entry_size))
 	if Int32FromUint8(frame.Fop) == int32(OP_DNREFI) {
@@ -32570,13 +32578,13 @@ _104:
 	;
 _103:
 	;
-	*(at[uint32_t](tls, F+56+2*4)) = BoolUint32(Int32FromUint8(frame.Fop) == int32(OP_REFI))
+	frame.Ftemp_32[2] = BoolUint32(Int32FromUint8(frame.Fop) == int32(OP_REFI))
 	if Int32FromUint8(frame.Fop) == int32(OP_REFI) {
 		v165 = Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))
 	} else {
 		v165 = 0
 	}
-	*(at[uint32_t](tls, F+56+3*4)) = Uint32FromInt32(v165)
+	frame.Ftemp_32[3] = Uint32FromInt32(v165)
 	frame.Ftemp_size = uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))<<int32(1) - uint32(2))
 	if Int32FromUint8(frame.Fop) == int32(OP_REFI) {
 		v165 = int32(1)
@@ -32605,21 +32613,21 @@ REF_REPEAT:
 		v1 = frame.Fecode
 		frame.Fecode++
 		fc = Uint32FromInt32(Int32FromUint8(*(octet(tls, v1))) - int32(OP_CRSTAR))
-		*(at[uint32_t](tls, F+56)) = rep_min[fc]
-		*(at[uint32_t](tls, F+56+1*4)) = rep_max[fc]
+		frame.Ftemp_32[0] = rep_min[fc]
+		frame.Ftemp_32[1] = rep_max[fc]
 		reptype = rep_typ[fc]
 	case int32(OP_CRRANGE):
 		fallthrough
 	case int32(OP_CRMINRANGE):
-		*(at[uint32_t](tls, F+56)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-		*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
+		frame.Ftemp_32[0] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+		frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
 		reptype = rep_typ[Int32FromUint8(*(octet(tls, frame.Fecode)))-int32(OP_CRSTAR)]
-		if *(at[uint32_t](tls, F+56+1*4)) == uint32(0) {
-			*(at[uint32_t](tls, F+56+1*4)) = uint32(4294967295)
+		if frame.Ftemp_32[1] == uint32(0) {
+			frame.Ftemp_32[1] = uint32(4294967295)
 		} /* Max 0 => infinity */
 		frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(2)*Int32FromInt32(2))
 	default: /* No repeat follows */
-		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))), Int32FromUint32(*(at[uint32_t](tls, F+56+3*4))), F, mb, bp)
+		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(frame.Ftemp_32[2]), Int32FromUint32(frame.Ftemp_32[3]), F, mb, bp)
 		if rrc != 0 {
 			if rrc > 0 {
 				frame.Feptr = block.Fend_subject
@@ -32635,7 +32643,7 @@ REF_REPEAT:
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[size_t](tls, bp)))
+		frame.Feptr += uint64(*(at[size_t](tls, bp)))
 		goto _5 /* With the main loop */
 	}
 	/* Handle repeated back references. If a set group has length zero, just
@@ -32649,17 +32657,17 @@ REF_REPEAT:
 			goto _5
 		}
 	} else { /* Group is not set */
-		if *(at[uint32_t](tls, F+56)) == uint32(0) || block.Fpoptions&uint32(0x00000200) != uint32(0) {
+		if frame.Ftemp_32[0] == uint32(0) || block.Fpoptions&uint32(0x00000200) != uint32(0) {
 			goto _5
 		}
 	}
 	/* First, ensure the minimum number of matches are present. */
 	i = uint32(1)
 	for {
-		if !(i <= *(at[uint32_t](tls, F+56))) {
+		if !(i <= frame.Ftemp_32[0]) {
 			break
 		}
-		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))), Int32FromUint32(*(at[uint32_t](tls, F+56+3*4))), F, mb, bp+8)
+		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(frame.Ftemp_32[2]), Int32FromUint32(frame.Ftemp_32[3]), F, mb, bp+8)
 		if rrc != 0 {
 			if rrc > 0 {
 				frame.Feptr = block.Fend_subject
@@ -32675,14 +32683,14 @@ REF_REPEAT:
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[size_t](tls, bp+8)))
+		frame.Feptr += uint64(*(at[size_t](tls, bp+8)))
 		goto _1481
 	_1481:
 		;
 		i = i + 1
 	}
 	/* If min = max, we are done. They are not both allowed to be zero. */
-	if *(at[uint32_t](tls, F+56)) == *(at[uint32_t](tls, F+56+1*4)) {
+	if frame.Ftemp_32[0] == frame.Ftemp_32[1] {
 		goto _5
 	}
 	/* If minimizing, keep trying and advancing the pointer. */
@@ -32712,11 +32720,11 @@ _1487:
 	v3 = F + 56
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) + 1
-	if v2 >= *(at[uint32_t](tls, F+56+1*4)) {
+	if v2 >= frame.Ftemp_32[1] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))), Int32FromUint32(*(at[uint32_t](tls, F+56+3*4))), F, mb, bp+16)
+	rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(frame.Ftemp_32[2]), Int32FromUint32(frame.Ftemp_32[3]), F, mb, bp+16)
 	if rrc != 0 {
 		if rrc > 0 {
 			frame.Feptr = block.Fend_subject
@@ -32732,7 +32740,7 @@ _1487:
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[size_t](tls, bp+16)))
+	frame.Feptr += uint64(*(at[size_t](tls, bp+16)))
 	goto _1485
 _1485:
 	;
@@ -32743,14 +32751,14 @@ _1485:
 _1482:
 	;
 	samelengths = int32(TRUE)
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr /* Starting position */
+	frame.Ftemp_sptr[0] = frame.Feptr /* Starting position */
 	frame.Flength = *(at[size_t](tls, F+136+uint64(frame.Ftemp_size+uint64(1))*8)) - *(at[size_t](tls, F+136+uint64(frame.Ftemp_size)*8))
-	i = *(at[uint32_t](tls, F+56))
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
-		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))), Int32FromUint32(*(at[uint32_t](tls, F+56+3*4))), F, mb, bp+24)
+		rrc = match_ref(tls, frame.Ftemp_size, Int32FromUint32(frame.Ftemp_32[2]), Int32FromUint32(frame.Ftemp_32[3]), F, mb, bp+24)
 		if rrc != 0 {
 			/* Can't use CHECK_PARTIAL because we don't want to update Feptr in
 			   the soft partial matching case. */
@@ -32765,7 +32773,7 @@ _1482:
 		if *(at[size_t](tls, bp+24)) != frame.Flength {
 			samelengths = FALSE
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[size_t](tls, bp+24)))
+		frame.Feptr += uint64(*(at[size_t](tls, bp+24)))
 		goto _1492
 	_1492:
 		;
@@ -32781,7 +32789,7 @@ _1482:
 	}
 _1496:
 	;
-	if !(frame.Feptr >= *(at[PCRE2_SPTR8](tls, F+8))) {
+	if !(frame.Feptr >= frame.Ftemp_sptr[0]) {
 		goto _1495
 	}
 
@@ -32802,14 +32810,14 @@ _1497:
 
 		goto RETURN_SWITCH
 	}
-	*(at[PCRE2_SPTR8](tls, F+80)) -= uint64(frame.Flength)
+	frame.Feptr -= uint64(frame.Flength)
 	goto _1496
 _1495:
 	;
 	goto _1494
 _1493:
 	;
-	*(at[uint32_t](tls, F+56+1*4)) = i
+	frame.Ftemp_32[1] = i
 _1502:
 	;
 
@@ -32830,18 +32838,18 @@ _1503:
 
 		goto RETURN_SWITCH
 	}
-	if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) {
+	if frame.Feptr == frame.Ftemp_sptr[0] {
 		goto _1500
 	} /* Failed after minimal repetition */
-	frame.Feptr = *(at[PCRE2_SPTR8](tls, F+8))
-	*(at[uint32_t](tls, F+56+1*4)) = *(at[uint32_t](tls, F+56+1*4)) - 1
-	i = *(at[uint32_t](tls, F+56))
+	frame.Feptr = frame.Ftemp_sptr[0]
+	frame.Ftemp_32[1] = frame.Ftemp_32[1] - 1
+	i = frame.Ftemp_32[0]
 	for {
-		if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+		if !(i < frame.Ftemp_32[1]) {
 			break
 		}
-		match_ref(tls, frame.Ftemp_size, Int32FromUint32(*(at[uint32_t](tls, F+56+2*4))), Int32FromUint32(*(at[uint32_t](tls, F+56+3*4))), F, mb, bp+32)
-		*(at[PCRE2_SPTR8](tls, F+80)) += uint64(*(at[size_t](tls, bp+32)))
+		match_ref(tls, frame.Ftemp_size, Int32FromUint32(frame.Ftemp_32[2]), Int32FromUint32(frame.Ftemp_32[3]), F, mb, bp+32)
+		frame.Feptr += uint64(*(at[size_t](tls, bp+32)))
 		goto _1506
 	_1506:
 		;
@@ -32882,9 +32890,9 @@ _1494:
 	   Possessive groups with possible zero repeats are preceded by BRAPOSZERO. */
 _105:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Fecode + uint64(1)
+	frame.Ftemp_sptr[0] = frame.Fecode + uint64(1)
 
-	start_ecode = *(at[PCRE2_SPTR8](tls, F+8))
+	start_ecode = frame.Ftemp_sptr[0]
 	frame.Freturn_id = uint8(RM9)
 	goto MATCH_RECURSE
 
@@ -32901,19 +32909,19 @@ _1507:
 
 		goto RETURN_SWITCH
 	}
-	for cond := true; cond; cond = Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) == int32(OP_ALT) {
-		*(at[PCRE2_SPTR8](tls, F+8)) += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
+	for cond := true; cond; cond = Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) == int32(OP_ALT) {
+		frame.Ftemp_sptr[0] += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 	}
-	frame.Fecode = *(at[PCRE2_SPTR8](tls, F+8)) + uint64(1) + uint64(LINK_SIZE)
+	frame.Fecode = frame.Ftemp_sptr[0] + uint64(1) + uint64(LINK_SIZE)
 	goto _162
 _106:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Fecode + uint64(1)
-	for cond := true; cond; cond = Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) == int32(OP_ALT) {
-		*(at[PCRE2_SPTR8](tls, F+8)) += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
+	frame.Ftemp_sptr[0] = frame.Fecode + uint64(1)
+	for cond := true; cond; cond = Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) == int32(OP_ALT) {
+		frame.Ftemp_sptr[0] += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 	}
 
-	start_ecode = *(at[PCRE2_SPTR8](tls, F+8)) + uint64(1) + uint64(LINK_SIZE)
+	start_ecode = frame.Ftemp_sptr[0] + uint64(1) + uint64(LINK_SIZE)
 	frame.Freturn_id = uint8(RM10)
 	goto MATCH_RECURSE
 
@@ -32946,7 +32954,7 @@ _107:
 	   going further in the pattern. */
 _108:
 	;
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(TRUE) /* Zero repeat is allowed */
+	frame.Ftemp_32[2] = uint32(TRUE) /* Zero repeat is allowed */
 	frame.Fecode += uint64(1)
 	if Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_CBRAPOS) || Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_SCBRAPOS) {
 		goto POSSESSIVE_CAPTURE
@@ -32956,31 +32964,31 @@ _110:
 	;
 _109:
 	;
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(FALSE) /* Zero repeat not allowed */
+	frame.Ftemp_32[2] = uint32(FALSE) /* Zero repeat not allowed */
 	goto POSSESSIVE_NON_CAPTURE
 POSSESSIVE_NON_CAPTURE:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0x00020000) /* Remembered frame type */
+	frame.Ftemp_32[0] = uint32(0x00020000) /* Remembered frame type */
 	goto POSSESSIVE_GROUP
 _112:
 	;
 _111:
 	;
-	*(at[uint32_t](tls, F+56+2*4)) = uint32(FALSE) /* Zero repeat not allowed */
+	frame.Ftemp_32[2] = uint32(FALSE) /* Zero repeat not allowed */
 	goto POSSESSIVE_CAPTURE
 POSSESSIVE_CAPTURE:
 	;
 	number = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)+Int32FromInt32(1))))))
-	*(at[uint32_t](tls, F+56)) = uint32(0x00010000) | number /* Remembered frame type */
+	frame.Ftemp_32[0] = uint32(0x00010000) | number /* Remembered frame type */
 	goto POSSESSIVE_GROUP
 POSSESSIVE_GROUP:
 	;
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(FALSE)  /* Never matched */
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Fecode /* Start of this group */
+	frame.Ftemp_32[1] = uint32(FALSE)  /* Never matched */
+	frame.Ftemp_sptr[1] = frame.Fecode /* Start of this group */
 _1515:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr /* Position at group start */
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	frame.Ftemp_sptr[0] = frame.Feptr /* Position at group start */
+	group_frame_type = frame.Ftemp_32[0]
 
 	start_ecode = frame.Fecode + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Fecode))])
 	frame.Freturn_id = uint8(RM8)
@@ -32996,14 +33004,14 @@ _1517:
 _1516:
 	;
 	if rrc == -int32(998) {
-		*(at[uint32_t](tls, F+56+1*4)) = uint32(TRUE)    /* Matched at least once */
-		if frame.Feptr == *(at[PCRE2_SPTR8](tls, F+8)) { /* Empty match; skip to end */
+		frame.Ftemp_32[1] = uint32(TRUE)        /* Matched at least once */
+		if frame.Feptr == frame.Ftemp_sptr[0] { /* Empty match; skip to end */
 			for cond := true; cond; cond = Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_ALT) {
 				frame.Fecode += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 			}
 			goto _1513
 		}
-		frame.Fecode = *(at[PCRE2_SPTR8](tls, F+8+1*8))
+		frame.Fecode = frame.Ftemp_sptr[1]
 		goto _1514
 	}
 	/* See comment above about handling THEN. */
@@ -33029,7 +33037,7 @@ _1514:
 _1513:
 	;
 	/* Success if matched something or zero repeat allowed */
-	if *(at[uint32_t](tls, F+56+1*4)) != 0 || *(at[uint32_t](tls, F+56+2*4)) != 0 {
+	if frame.Ftemp_32[1] != 0 || frame.Ftemp_32[2] != 0 {
 		frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(LINK_SIZE))
 		goto _162
 	}
@@ -33046,13 +33054,13 @@ _1513:
 _113:
 	;
 	if block.Fhasthen != 0 || frame.Frdepth == uint32(0) {
-		*(at[uint32_t](tls, F+56)) = uint32(0)
+		frame.Ftemp_32[0] = uint32(0)
 		goto GROUPLOOP
 	}
 _1521:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Fecode + uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
-	if Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) != int32(OP_ALT) {
+	frame.Ftemp_sptr[0] = frame.Fecode + uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
+	if Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) != int32(OP_ALT) {
 		goto _1519
 	}
 	/* This is never the final branch. We do not need to test for MATCH_THEN
@@ -33075,7 +33083,7 @@ _1522:
 
 		goto RETURN_SWITCH
 	}
-	frame.Fecode = *(at[PCRE2_SPTR8](tls, F+8))
+	frame.Fecode = frame.Ftemp_sptr[0]
 	goto _1520
 _1520:
 	;
@@ -33093,7 +33101,7 @@ _115:
 	;
 _114:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0x00010000) | Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)))))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)+Int32FromInt32(1))))))
+	frame.Ftemp_32[0] = uint32(0x00010000) | Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)))))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(LINK_SIZE)+Int32FromInt32(1))))))
 	goto GROUPLOOP
 	/* ===================================================================== */
 	/* Atomic groups and non-capturing brackets that can match an empty string
@@ -33104,13 +33112,13 @@ _117:
 	;
 _116:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0x00020000) | uint32(frame.Fop)
+	frame.Ftemp_32[0] = uint32(0x00020000) | uint32(frame.Fop)
 	goto GROUPLOOP
 GROUPLOOP:
 	;
 _1527:
 	;
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	group_frame_type = frame.Ftemp_32[0]
 
 	start_ecode = frame.Fecode + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Fecode))])
 	frame.Freturn_id = uint8(RM2)
@@ -33184,13 +33192,13 @@ _119:
 	/* Remember the current last referenced character and then run the
 	   recursion branch by branch. */
 	frame.Frecurse_last_used = block.Flast_used_ptr
-	*(at[PCRE2_SPTR8](tls, F+8)) = bracode
-	*(at[uint32_t](tls, F+56)) = uint32(0x00040000) | number
+	frame.Ftemp_sptr[0] = bracode
+	frame.Ftemp_32[0] = uint32(0x00040000) | number
 _1534:
 	;
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	group_frame_type = frame.Ftemp_32[0]
 
-	start_ecode = *(at[PCRE2_SPTR8](tls, F+8)) + uint64(_pcre2_OP_lengths_8[*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))])
+	start_ecode = frame.Ftemp_sptr[0] + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Ftemp_sptr[0]))])
 	frame.Freturn_id = uint8(RM11)
 	goto MATCH_RECURSE
 
@@ -33203,7 +33211,7 @@ _1536:
 	goto _1535
 _1535:
 	;
-	next_ecode2 = *(at[PCRE2_SPTR8](tls, F+8)) + uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
+	next_ecode2 = frame.Ftemp_sptr[0] + uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+1)))<<Int32FromInt32(8)|Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 	/* Handle backtracking verbs, which are defined in a range that can
 	   easily be tested for. PCRE does not allow THEN, SKIP, PRUNE or COMMIT to
 	   escape beyond a recursion; they cause a NOMATCH for the entire recursion.
@@ -33212,8 +33220,8 @@ _1535:
 	   happened within the recursion and we must deal with it. Otherwise it must
 	   have happened after the recursion completed, and so has to be passed
 	   back. See comment above about handling THEN. */
-	if rrc >= -int32(997) && rrc <= -int32(993) && block.Fverb_current_recurse == *(at[uint32_t](tls, F+56))^uint32(0x00040000) {
-		if rrc == -int32(993) && block.Fverb_ecode_ptr < next_ecode2 && (Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) == int32(OP_ALT) || Int32FromUint8(*(octet(tls, next_ecode2))) == int32(OP_ALT)) {
+	if rrc >= -int32(997) && rrc <= -int32(993) && block.Fverb_current_recurse == frame.Ftemp_32[0]^uint32(0x00040000) {
+		if rrc == -int32(993) && block.Fverb_ecode_ptr < next_ecode2 && (Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) == int32(OP_ALT) || Int32FromUint8(*(octet(tls, next_ecode2))) == int32(OP_ALT)) {
 			rrc = MATCH_NOMATCH
 		} else {
 			rrc = MATCH_NOMATCH
@@ -33226,8 +33234,8 @@ _1535:
 
 		goto RETURN_SWITCH
 	}
-	*(at[PCRE2_SPTR8](tls, F+8)) = next_ecode2
-	if Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) != int32(OP_ALT) {
+	frame.Ftemp_sptr[0] = next_ecode2
+	if Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) != int32(OP_ALT) {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -33250,10 +33258,10 @@ _121:
 	;
 _120:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0x00020000) | uint32(frame.Fop)
+	frame.Ftemp_32[0] = uint32(0x00020000) | uint32(frame.Fop)
 _1540:
 	;
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	group_frame_type = frame.Ftemp_32[0]
 
 	start_ecode = frame.Fecode + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Fecode))])
 	frame.Freturn_id = uint8(RM3)
@@ -33302,10 +33310,10 @@ _125:
 	;
 _124:
 	;
-	*(at[uint32_t](tls, F+56)) = uint32(0x00020000) | uint32(frame.Fop)
+	frame.Ftemp_32[0] = uint32(0x00020000) | uint32(frame.Fop)
 _1546:
 	;
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	group_frame_type = frame.Ftemp_32[0]
 
 	start_ecode = frame.Fecode + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Fecode))])
 	frame.Freturn_id = uint8(RM4)
@@ -33442,22 +33450,22 @@ SCS_OFFSET_FOUND:
 		goto _1563
 	_1563:
 	}
-	*(at[uint32_t](tls, F+56+1*4)) = extra_size
-	*(at[PCRE2_SPTR8](tls, F+8)) = block.Fend_subject
+	frame.Ftemp_32[1] = extra_size
+	frame.Ftemp_sptr[0] = block.Fend_subject
 	frame.Ftemp_size = Uint64FromInt64(int64(block.Ftrue_end_subject) - int64(block.Fend_subject))
-	*(at[PCRE2_SPTR8](tls, F+8+1*8)) = frame.Feptr
-	*(at[uint32_t](tls, F+56+2*4)) = block.Fmoptions
+	frame.Ftemp_sptr[1] = frame.Feptr
+	frame.Ftemp_32[2] = block.Fmoptions
 	frame.Feptr = block.Fstart_subject + uint64(*(at[size_t](tls, F+136+uint64(offset)*8)))
 	v1 = block.Fstart_subject + uint64(*(at[size_t](tls, F+136+uint64(offset+uint64(1))*8)))
 	block.Fend_subject = v1
 	block.Ftrue_end_subject = v1
 	*(at[uint32_t](tls, mb+220)) &= ^uint32(0x00000002)
-	*(at[uint32_t](tls, F+56)) = uint32(0x00020000) | uint32(frame.Fop)
+	frame.Ftemp_32[0] = uint32(0x00020000) | uint32(frame.Fop)
 _1567:
 	;
-	group_frame_type = *(at[uint32_t](tls, F+56))
+	group_frame_type = frame.Ftemp_32[0]
 
-	start_ecode = frame.Fecode + uint64(1) + uint64(LINK_SIZE) + uint64(*(at[uint32_t](tls, F+56+1*4)))
+	start_ecode = frame.Fecode + uint64(1) + uint64(LINK_SIZE) + uint64(frame.Ftemp_32[1])
 	frame.Freturn_id = uint8(RM38)
 	goto MATCH_RECURSE
 
@@ -33474,27 +33482,27 @@ _1568:
 		memcpy(tls, F+136, assert_accept_frame+uint64(size_t(UintptrFromInt32(0)+136)), (at[heapframe](tls, assert_accept_frame)).Foffset_top*uint64(8))
 		frame.Foffset_top = (at[heapframe](tls, assert_accept_frame)).Foffset_top
 		frame.Fmark = (at[heapframe](tls, assert_accept_frame)).Fmark
-		block.Fend_subject = *(at[PCRE2_SPTR8](tls, F+8))
+		block.Fend_subject = frame.Ftemp_sptr[0]
 		block.Ftrue_end_subject = block.Fend_subject + uint64(frame.Ftemp_size)
-		block.Fmoptions = *(at[uint32_t](tls, F+56+2*4))
+		block.Fmoptions = frame.Ftemp_32[2]
 		goto _1565
 	}
 	if rrc != MATCH_NOMATCH && rrc != -int32(993) {
-		block.Fend_subject = *(at[PCRE2_SPTR8](tls, F+8))
+		block.Fend_subject = frame.Ftemp_sptr[0]
 		block.Ftrue_end_subject = block.Fend_subject + uint64(frame.Ftemp_size)
-		block.Fmoptions = *(at[uint32_t](tls, F+56+2*4))
+		block.Fmoptions = frame.Ftemp_32[2]
 
 		goto RETURN_SWITCH
 	}
 	frame.Fecode += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 	if Int32FromUint8(*(octet(tls, frame.Fecode))) != int32(OP_ALT) {
-		block.Fend_subject = *(at[PCRE2_SPTR8](tls, F+8))
+		block.Fend_subject = frame.Ftemp_sptr[0]
 		block.Ftrue_end_subject = block.Fend_subject + uint64(frame.Ftemp_size)
-		block.Fmoptions = *(at[uint32_t](tls, F+56+2*4))
+		block.Fmoptions = frame.Ftemp_32[2]
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
-	*(at[uint32_t](tls, F+56+1*4)) = uint32(0)
+	frame.Ftemp_32[1] = uint32(0)
 	goto _1566
 _1566:
 	;
@@ -33506,7 +33514,7 @@ _1565:
 		frame.Fecode += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
 	}
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(LINK_SIZE))
-	frame.Feptr = *(at[PCRE2_SPTR8](tls, F+8+1*8))
+	frame.Feptr = frame.Ftemp_sptr[1]
 	goto _162
 	/* ===================================================================== */
 	/* The callout item calls an external function, if one is provided, passing
@@ -33544,7 +33552,7 @@ _129:
 	   or callout. */
 	frame.Flength = uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))) /* Offset to the second branch */
 	if Int32FromUint8(*(octet(tls, frame.Fecode+uint64(frame.Flength)))) != int32(OP_ALT) {
-		*(at[size_t](tls, F+24)) -= Uint64FromInt32(Int32FromInt32(1) + Int32FromInt32(LINK_SIZE))
+		frame.Flength -= Uint64FromInt32(Int32FromInt32(1) + Int32FromInt32(LINK_SIZE))
 	}
 	frame.Fecode += uint64(Int32FromInt32(1) + Int32FromInt32(LINK_SIZE)) /* From this opcode */
 	/* Because of the way auto-callout works during compile, a callout item is
@@ -33563,7 +33571,7 @@ _129:
 		/* Advance Fecode past the callout, so it now points to the condition. We
 		   must adjust Flength so that the value of Fecode+Flength is unchanged. */
 		frame.Fecode += uint64(*(at[size_t](tls, bp)))
-		*(at[size_t](tls, F+24)) -= *(at[size_t](tls, bp))
+		frame.Flength -= *(at[size_t](tls, bp))
 	}
 	/* Test the various possible conditions */
 	condition = FALSE
@@ -33649,13 +33657,13 @@ _1577:
 	   above. */
 _1578:
 	;
-	*(at[uint32_t](tls, F+56)) = BoolUint32(Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_ASSERT) || Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_ASSERTBACK))
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Fecode
+	frame.Ftemp_32[0] = BoolUint32(Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_ASSERT) || Int32FromUint8(*(octet(tls, frame.Fecode))) == int32(OP_ASSERTBACK))
+	frame.Ftemp_sptr[0] = frame.Fecode
 _1584:
 	;
 	group_frame_type = uint32(0x00030000) | uint32(*(octet(tls, frame.Fecode)))
 
-	start_ecode = *(at[PCRE2_SPTR8](tls, F+8)) + uint64(_pcre2_OP_lengths_8[*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))])
+	start_ecode = frame.Ftemp_sptr[0] + uint64(_pcre2_OP_lengths_8[*(octet(tls, frame.Ftemp_sptr[0]))])
 	frame.Freturn_id = uint8(RM5)
 	goto MATCH_RECURSE
 
@@ -33696,7 +33704,7 @@ _1588:
 	   the current frame. */
 _1589:
 	;
-	condition = Int32FromUint32(*(at[uint32_t](tls, F+56))) /* TRUE for positive assertion */
+	condition = Int32FromUint32(frame.Ftemp_32[0]) /* TRUE for positive assertion */
 	goto _1596
 	/* PCRE doesn't allow the effect of (*THEN) to escape beyond an
 	   assertion; it is therefore always treated as NOMATCH. */
@@ -33704,11 +33712,11 @@ _1591:
 	;
 _1590:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
-	if Int32FromUint8(*(octet(tls, *(at[PCRE2_SPTR8](tls, F+8))))) == int32(OP_ALT) {
+	frame.Ftemp_sptr[0] += uint64(Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]+uint64(Int32FromInt32(1)+Int32FromInt32(1)))))))
+	if Int32FromUint8(*(octet(tls, frame.Ftemp_sptr[0]))) == int32(OP_ALT) {
 		goto _1583
 	} /* Try next branch */
-	condition = BoolInt32(!(*(at[uint32_t](tls, F+56)) != 0)) /* TRUE for negative assertion */
+	condition = BoolInt32(!(frame.Ftemp_32[0] != 0)) /* TRUE for negative assertion */
 	goto _1596
 	/* These force no match without checking other branches. */
 _1594:
@@ -33717,7 +33725,7 @@ _1593:
 	;
 _1592:
 	;
-	condition = BoolInt32(!(*(at[uint32_t](tls, F+56)) != 0))
+	condition = BoolInt32(!(frame.Ftemp_32[0] != 0))
 	goto _1596
 _1595:
 	;
@@ -33809,7 +33817,7 @@ _131:
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) -= uint64(number)
+		frame.Feptr -= uint64(number)
 	}
 	/* Save the earliest consulted character, then skip to next opcode */
 	if frame.Feptr < block.Fstart_used_ptr {
@@ -33826,24 +33834,24 @@ _131:
 	   UTF-8 we move back a number of characters, not bytes. */
 _132:
 	;
-	*(at[uint32_t](tls, F+56)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
-	*(at[uint32_t](tls, F+56+1*4)) = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
-	*(at[PCRE2_SPTR8](tls, F+8)) = frame.Feptr
+	frame.Ftemp_32[0] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+1)))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(1))))))
+	frame.Ftemp_32[1] = Uint32FromInt32(Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)))))<<Int32FromInt32(8) | Int32FromUint8(*(octet(tls, frame.Fecode+uint64(Int32FromInt32(1)+Int32FromInt32(2)+Int32FromInt32(1))))))
+	frame.Ftemp_sptr[0] = frame.Feptr
 	/* Move back by the maximum branch length and then work forwards. This
 	   ensures that items such as \d{3,5} get the maximum length, which is
 	   relevant for captures, and makes for Perl compatibility. */
 	if utf != 0 {
 		i = uint32(0)
 		for {
-			if !(i < *(at[uint32_t](tls, F+56+1*4))) {
+			if !(i < frame.Ftemp_32[1]) {
 				break
 			}
 			if frame.Feptr == block.Fstart_subject {
-				if i < *(at[uint32_t](tls, F+56)) {
+				if i < frame.Ftemp_32[0] {
 					rrc = MATCH_NOMATCH
 					goto RETURN_SWITCH
 				}
-				*(at[uint32_t](tls, F+56+1*4)) = i
+				frame.Ftemp_32[1] = i
 				break
 			}
 			frame.Feptr = frame.Feptr - 1
@@ -33869,14 +33877,14 @@ _132:
 			v165 = v167
 		}
 		available = Uint32FromInt32(v165)
-		if *(at[uint32_t](tls, F+56)) > available {
+		if frame.Ftemp_32[0] > available {
 			rrc = MATCH_NOMATCH
 			goto RETURN_SWITCH
 		}
-		if *(at[uint32_t](tls, F+56+1*4)) > available {
-			*(at[uint32_t](tls, F+56+1*4)) = available
+		if frame.Ftemp_32[1] > available {
+			frame.Ftemp_32[1] = available
 		}
-		*(at[PCRE2_SPTR8](tls, F+80)) -= uint64(*(at[uint32_t](tls, F+56+1*4)))
+		frame.Feptr -= uint64(frame.Ftemp_32[1])
 	}
 	/* Now try matching, moving forward one character on failure, until we
 	   reach the minimum back length. */
@@ -33903,7 +33911,7 @@ _1611:
 	v3 = F + 56 + 1*4
 	v2 = *(at[uint32_t](tls, v3))
 	*(at[uint32_t](tls, v3)) = *(at[uint32_t](tls, v3)) - 1
-	if v2 <= *(at[uint32_t](tls, F+56)) {
+	if v2 <= frame.Ftemp_32[0] {
 		rrc = MATCH_NOMATCH
 		goto RETURN_SWITCH
 	}
@@ -34124,7 +34132,7 @@ _1625:
 	   pattern. */
 _1626:
 	;
-	*(at[PCRE2_SPTR8](tls, F+8)) = block.Fend_subject
+	frame.Ftemp_sptr[0] = block.Fend_subject
 	block.Fend_subject = *(at[PCRE2_SPTR8](tls, P+8))
 	block.Ftrue_end_subject = block.Fend_subject + uint64((at[heapframe](tls, P)).Ftemp_size)
 	frame.Feptr = *(at[PCRE2_SPTR8](tls, P+8+1*8))
@@ -34142,7 +34150,7 @@ _1635:
 	goto _1634
 _1634:
 	;
-	block.Fend_subject = *(at[PCRE2_SPTR8](tls, F+8))
+	block.Fend_subject = frame.Ftemp_sptr[0]
 	block.Ftrue_end_subject = block.Fend_subject
 
 	goto RETURN_SWITCH
@@ -35218,6 +35226,11 @@ Returns:          > 0 => success; value is the number of ovector pairs filled
 func pcre2_match_8(tls *TLS, code uint64, subject PCRE2_SPTR8, length size_t, start_offset size_t, options uint32_t, match_data uint64, mcontext uint64) (r int32) {
 	bp := tls.Alloc(400)
 	defer tls.Free(400)
+	return pcre2_match_8Body(tls, code, subject, length, start_offset, options, match_data, mcontext, bp)
+}
+
+func pcre2_match_8Body(tls *TLS, code uint64, subject PCRE2_SPTR8, length size_t, start_offset size_t, options uint32_t, match_data uint64, mcontext uint64, bp uint64) (r int32) {
+
 	var allow_invalid, anchored, firstline, has_first_cu, has_req_cu, ok, skipped_bad_start, startline, ucp, utf BOOL
 	var bumpalong_limit, end_subject, match_partial, memchr_found_first_cu, memchr_found_first_cu2, new_start_match, original_subject, p, pp, pp1, pp2, req_cu_ptr, start_match, start_partial, t, true_end_subject, v3 PCRE2_SPTR8
 	var c, first_cu, first_cu2, req_cu, req_cu2, v36 PCRE2_UCHAR8
@@ -41071,6 +41084,9 @@ Returns:       == 0    if the string is a valid UTF string
 */
 
 func _pcre2_valid_utf_8(tls *TLS, string1 PCRE2_SPTR8, length size_t, erroroffset uint64) (r int32) {
+	if utf8.Valid(tls.view(string1, length)) {
+		return 0
+	}
 	var ab, c, d, v2 uint32_t
 	var p, v3 PCRE2_SPTR8
 	var v14 int32

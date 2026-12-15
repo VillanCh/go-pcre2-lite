@@ -29,11 +29,13 @@ capture hook. JIT is disabled. Read `regexp2.Backend` or `pcre2lite.Backend`.
   wazero if no other dependency needs it.
 
 The Go build uses a source translation with Go-owned storage. Compiled code
-is shared across concurrent calls. Each call borrows a private workspace.
+is shared across concurrent calls. Interpreter calls borrow private workspaces.
 Input is read directly during matching. A single block (including a single
 subject) must be smaller than 4 GiB and fit a Go slice. Oversized requests
-return `ErrNoMemory`. The native backend is recommended for sustained
-CPU-bound workloads. Measure your own patterns before switching.
+return `ErrNoMemory`. For some compiled instruction sequences the Go backend
+can run directly without an interpreter workspace. Explicit limits and
+complex patterns such as backreferences use the full interpreter. Compare
+both builds with your own patterns, inputs and production limits.
 
 ## Upgrading existing callers
 
